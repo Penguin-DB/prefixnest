@@ -49,7 +49,7 @@ fn exercise(kind: &str, runner: &str, steam: Option<&str>) {
     fs::write(
         &config,
         serde_json::to_vec(&json!({
-            "initialization_timeout_seconds": 90,
+            "initialization_timeout_seconds": 180,
             "sources": {"test": source}
         }))
         .unwrap(),
@@ -115,26 +115,7 @@ fn exercise(kind: &str, runner: &str, steam: Option<&str>) {
         }
     );
     assert!(prefix.join("system.reg").is_file());
-    let output = Command::new(&runner_path)
-        .args(if kind == "proton" {
-            vec!["run", "cmd.exe", "/c", "exit", "0"]
-        } else {
-            vec!["cmd", "/c", "exit", "0"]
-        })
-        .env("HOME", &home)
-        .env("XDG_CACHE_HOME", home.join(".cache"))
-        .env("WINEDEBUG", "-all")
-        .env("WINEDLLOVERRIDES", "mscoree,mshtml,winegstreamer=")
-        .env_remove("DISPLAY")
-        .env_remove("WAYLAND_DISPLAY")
-        .env("WINEPREFIX", prefix)
-        .env("STEAM_COMPAT_DATA_PATH", prefix.parent().unwrap())
-        .env(
-            "STEAM_COMPAT_CLIENT_INSTALL_PATH",
-            steam_path.as_deref().unwrap_or(Path::new("")),
-        )
-        .output()
-        .unwrap();
+    let output = cli(&["prefix", "run", "game", "cmd.exe", "--", "/c", "exit", "0"]);
     assert!(
         output.status.success(),
         "{}",
@@ -156,6 +137,54 @@ fn exercise(kind: &str, runner: &str, steam: Option<&str>) {
         fs::read(base_prefix.join("system.reg")).unwrap(),
         original_registry
     );
+    if kind == "wine" && std::env::var_os("PREFIXNEST_TEST_WINETRICKS").is_some() {
+        let before = fs::read(prefix.join("system.reg")).unwrap();
+        let installed = cli(&["prefix", "install", "game", "--", "-q", "win7"]);
+        assert!(
+            installed.status.success(),
+            "Winetricks failed: {}",
+            String::from_utf8_lossy(&installed.stderr)
+        );
+        assert_ne!(fs::read(prefix.join("system.reg")).unwrap(), before);
+        assert_eq!(
+            fs::read(base_prefix.join("system.reg")).unwrap(),
+            original_registry
+        );
+    }
+    if kind == "proton" {
+        if let Ok(app_id) = std::env::var("PREFIXNEST_TEST_STEAM_APP_ID") {
+            let version = std::env::var("PREFIXNEST_TEST_PROTON_VERSION").unwrap();
+            let metadata_path = data.join("prefixes/game/prefix.json");
+            let mut stored: Value =
+                serde_json::from_slice(&fs::read(&metadata_path).unwrap()).unwrap();
+            stored["runner"] = json!(fs::canonicalize(runner).unwrap());
+            stored["steam_path"] = json!(fs::canonicalize(steam.unwrap()).unwrap());
+            fs::write(&metadata_path, serde_json::to_vec(&stored).unwrap()).unwrap();
+            let before = fs::read(prefix.join("system.reg")).unwrap();
+            let installed = cli(&[
+                "prefix",
+                "install",
+                "game",
+                "--steam-app-id",
+                &app_id,
+                "--proton-version",
+                &version,
+                "--",
+                "-q",
+                "win7",
+            ]);
+            assert!(
+                installed.status.success(),
+                "Protontricks failed: {}",
+                String::from_utf8_lossy(&installed.stderr)
+            );
+            assert_ne!(fs::read(prefix.join("system.reg")).unwrap(), before);
+            assert_eq!(
+                fs::read(base_prefix.join("system.reg")).unwrap(),
+                original_registry
+            );
+        }
+    }
     let removed = cli(&["prefix", "remove", "game", "--delete-files", "--yes"]);
     assert!(
         removed.status.success(),

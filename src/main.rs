@@ -1,5 +1,6 @@
 mod catalog;
 mod config;
+mod operations;
 mod paths;
 mod source;
 
@@ -49,6 +50,11 @@ enum Commands {
     Prefix {
         #[command(subcommand)]
         command: PrefixCommand,
+    },
+    /// Install, register and launch applications.
+    App {
+        #[command(subcommand)]
+        command: operations::AppCommand,
     },
 }
 
@@ -116,6 +122,20 @@ enum BaseCommand {
     },
     /// List managed bases.
     List,
+    /// Install Winetricks components into a reusable base.
+    Install {
+        name: String,
+        /// Steam app ID used by Protontricks to select a Steam runtime.
+        #[arg(long)]
+        steam_app_id: Option<u32>,
+        /// Exact Proton tool name known to Steam.
+        #[arg(long)]
+        proton_version: Option<String>,
+        #[arg(required = true, num_args = 1..)]
+        components: Vec<String>,
+    },
+    /// Open Wine configuration for a reusable base.
+    Configure { name: String },
     /// Remove an unused base.
     Remove {
         name: String,
@@ -137,6 +157,25 @@ enum PrefixCommand {
     },
     /// List managed prefixes.
     List,
+    /// Run a Windows program or command in a prefix.
+    Run {
+        name: String,
+        program: std::ffi::OsString,
+        #[arg(last = true)]
+        args: Vec<std::ffi::OsString>,
+    },
+    /// Open Wine configuration for a prefix.
+    Configure { name: String },
+    /// Install Winetricks components into a prefix.
+    Install {
+        name: String,
+        #[arg(long)]
+        steam_app_id: Option<u32>,
+        #[arg(long)]
+        proton_version: Option<String>,
+        #[arg(required = true, num_args = 1..)]
+        components: Vec<String>,
+    },
     /// Remove a prefix; external files are kept unless --delete-files is given.
     Remove {
         name: String,
@@ -737,8 +776,8 @@ fn run() -> Result<()> {
     }
     fs::create_dir_all(&root)?;
     let root = fs::canonicalize(root)?;
-    let _lock = lock_root(&root)?;
-    for category in ["bases", "prefixes", "sources"] {
+    let mut lock = Some(lock_root(&root)?);
+    for category in ["bases", "prefixes", "sources", "apps", "locks"] {
         let path = root.join(category);
         if !path.exists() {
             fs::create_dir(&path)?;
@@ -802,6 +841,36 @@ fn run() -> Result<()> {
             command: BaseCommand::List,
         } => serde_json::to_value(list::<Base>(&root.join("bases"), "base.json")?)?,
         Commands::Base {
+            command:
+                BaseCommand::Install {
+                    name,
+                    components,
+                    steam_app_id,
+                    proton_version,
+                },
+        } => {
+            let target = operations::base(&root, &name)?;
+            let _target_lock = operations::lock_target(&root, "base", &name)?;
+            check_prefix_stopped(&target)?;
+            drop(lock.take());
+            operations::install_components(
+                &target,
+                &components,
+                steam_app_id,
+                proton_version.as_deref(),
+            )?
+        }
+        Commands::Base {
+            command: BaseCommand::Configure { name },
+        } => {
+            let target = operations::base(&root, &name)?;
+            let _target_lock = operations::lock_target(&root, "base", &name)?;
+            check_prefix_stopped(&target)?;
+            drop(lock.take());
+            operations::configure(&target)?;
+            serde_json::json!({ "base": name, "completed": true })
+        }
+        Commands::Base {
             command: BaseCommand::Remove { name, yes },
         } => {
             if !yes {
@@ -812,6 +881,7 @@ fn run() -> Result<()> {
                 return Err("base is still referenced by a managed prefix".into());
             }
             self::name(&name)?;
+            let _target_lock = operations::lock_target(&root, "base", &name)?;
             let base_dir = root.join("bases").join(&name);
             if !fs::symlink_metadata(&base_dir)?.file_type().is_dir() {
                 return Err("base is not a directory".into());
@@ -840,10 +910,58 @@ fn run() -> Result<()> {
         }
         Commands::Prefix {
             command: PrefixCommand::Create { name, base, path },
-        } => serde_json::to_value(create_prefix(&root, &name, &base, path.as_deref())?)?,
+        } => {
+            self::name(&base)?;
+            let _target_lock = operations::lock_target(&root, "base", &base)?;
+            serde_json::to_value(create_prefix(&root, &name, &base, path.as_deref())?)?
+        }
         Commands::Prefix {
             command: PrefixCommand::List,
         } => serde_json::to_value(list::<Prefix>(&root.join("prefixes"), "prefix.json")?)?,
+        Commands::Prefix {
+            command:
+                PrefixCommand::Run {
+                    name,
+                    program,
+                    args,
+                },
+        } => {
+            let target = operations::prefix(&root, &name)?;
+            let _target_lock = operations::lock_running(&root, &name)?;
+            drop(lock.take());
+            operations::run_program(&target, &program, &args, None)?;
+            serde_json::json!({ "prefix": name, "completed": true })
+        }
+        Commands::Prefix {
+            command: PrefixCommand::Configure { name },
+        } => {
+            let target = operations::prefix(&root, &name)?;
+            let _target_lock = operations::lock_target(&root, "prefix", &name)?;
+            drop(lock.take());
+            operations::configure(&target)?;
+            serde_json::json!({ "prefix": name, "completed": true })
+        }
+        Commands::Prefix {
+            command:
+                PrefixCommand::Install {
+                    name,
+                    components,
+                    steam_app_id,
+                    proton_version,
+                },
+        } => {
+            let target = operations::prefix(&root, &name)?;
+            let _target_lock = operations::lock_target(&root, "prefix", &name)?;
+            check_prefix_stopped(&target)?;
+            drop(lock.take());
+            operations::install_components(
+                &target,
+                &components,
+                steam_app_id,
+                proton_version.as_deref(),
+            )?
+        }
+        Commands::App { command } => operations::app_command(&root, command, &mut lock)?,
         Commands::Prefix {
             command:
                 PrefixCommand::Remove {
@@ -859,6 +977,10 @@ fn run() -> Result<()> {
                 );
             }
             self::name(&name)?;
+            let _target_lock = operations::lock_target(&root, "prefix", &name)?;
+            if operations::has_apps(&root, &name)? {
+                return Err("prefix has registered applications; unregister them first".into());
+            }
             let prefix_dir = root.join("prefixes").join(&name);
             if !fs::symlink_metadata(&prefix_dir)?.file_type().is_dir() {
                 return Err("prefix is not a directory".into());

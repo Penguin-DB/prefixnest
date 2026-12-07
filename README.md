@@ -20,6 +20,8 @@ can access files outside the prefix, including paths exposed by its symlinks.
   fallback is used.
 - A local Wine or Proton runner, or a trusted runner archive. Proton also needs
   a Steam installation path and its runtime dependencies.
+- Winetricks for installing components; Proton also requires Protontricks and
+  an installed Steam app that Protontricks can use to select a Steam runtime.
 - `/proc/self/mountinfo` for safe removal; external prefix creation requires
   Linux `renameat2` with filesystem support for `RENAME_NOREPLACE`.
 
@@ -167,6 +169,78 @@ its parent directory and `STEAM_COMPAT_CLIENT_INSTALL_PATH` to `steam_path`,
 then use the recorded Proton runner. Actual launcher/runtime integration may
 require additional environment settings.
 
+### Components and configuration
+
+Install Winetricks components or settings into a base before creating game
+prefixes, or into an individual prefix:
+
+```bash
+prefixnest base install wine-base corefonts
+prefixnest base configure wine-base
+prefixnest prefix create my-game --base wine-base
+prefixnest prefix install my-game vcrun2022
+prefixnest prefix configure my-game
+```
+
+`configure` opens `winecfg`; component names and settings are Winetricks
+verbs. Pass Winetricks options after `--`, for example
+`prefixnest prefix install my-game -- -q win10`. Winetricks can download and
+execute third-party installers and may require interaction or license acceptance.
+The user must trust those installers. A failed operation may leave changes in
+the target; there is no rollback. Changes to a base affect only prefixes
+created afterward, not existing copies. Close its programs before modifying a
+base or installing components in a prefix. Component installation waits for Wine
+processes to exit; a persistent process can keep it waiting.
+
+For Proton, provide an installed Steam app ID and the exact Proton tool name
+known to Steam:
+
+```bash
+protontricks -l
+prefixnest prefix install my-proton-game --steam-app-id 12345 \
+  --proton-version GE-Proton11-17-x86_64 -- -q win10
+```
+
+The same options work with `base install`. The Steam app selects the runtime;
+PrefixNest supplies its own compatibility-data path. Protontricks and Winetricks
+must be available on `PATH`, and Steam must recognize both the app and that
+Proton version. Before Winetricks runs, PrefixNest verifies that Protontricks
+selected the recorded runner and the intended prefix; a mismatch is an error.
+Flatpak installations may need a host-accessible wrapper and filesystem
+permissions. Not every Proton version, runtime or Winetricks verb is compatible.
+
+### Installing and running applications
+
+```bash
+prefixnest app install my-game /absolute/path/to/setup.exe -- /silent
+prefixnest app discover my-game
+prefixnest app add my-game --prefix my-game --exe 'Program Files/My Game/game.exe'
+prefixnest app list
+prefixnest app run my-game -- --example-argument
+prefixnest app remove my-game
+
+prefixnest prefix run my-game cmd.exe -- /c echo hello
+```
+
+`app install` runs the installer, waits for its Wine processes to exit, and
+returns executable candidates as JSON. `app discover` lists them again.
+Candidates are `.exe` files under `drive_c`, relative to that directory; the
+Windows system directory and symlinks are not searched. This is a list of
+candidates, not automatic detection of the correct game: select one with
+`app add`. Applications installed outside `drive_c` are not discoverable or
+registrable, but can be launched with `prefix run`. MSI installers can be
+started with `prefix run my-game msiexec.exe -- /i 'Z:\path\to\setup.msi'`
+using their Windows path.
+
+Arguments after `--` are passed to the program without shell interpretation.
+Launch arguments are supplied on each run; they are not saved in application
+metadata.
+Commands wait for the launched process and send its stdout to stderr, preserving
+JSON on stdout. `app remove` unregisters an application without deleting files.
+Unregister applications before removing their prefix. PrefixNest allows
+concurrent launches in a prefix, but prevents its own conflicting operations
+and removal while a launch or installation is running.
+
 Close all programs using the environment before deleting it:
 
 ```bash
@@ -189,7 +263,7 @@ available for wineserver checks. Unregistering an external prefix without
 deleting files does not perform those checks.
 
 The base must remain unchanged while copies are being created. PrefixNest
-serializes its own operations, but cannot prevent other programs from changing
+coordinates its own operations, but cannot prevent other programs from changing
 the base. If initialization or copying is interrupted, an incomplete directory
 may need manual inspection and cleanup before reusing its name.
 
@@ -203,3 +277,8 @@ requires `filefrag`. Ignored runtime tests require `PREFIXNEST_TEST_WINE`, or
 `PREFIXNEST_TEST_PROTON` and `PREFIXNEST_TEST_STEAM`; they use isolated
 temporary homes and data directories. The Proton test makes a reflinked runner
 copy so that Proton's startup maintenance does not modify the installed build.
+To additionally exercise Protontricks, set `PREFIXNEST_TEST_STEAM_APP_ID` to an
+installed Steam app ID and `PREFIXNEST_TEST_PROTON_VERSION` to the exact Steam
+tool name. The test uses the installed runner through Protontricks with an
+isolated compatibility-data directory. Set `PREFIXNEST_TEST_WINETRICKS` to also
+exercise Winetricks in the real Wine test.

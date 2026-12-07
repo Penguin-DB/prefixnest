@@ -21,6 +21,8 @@ k souborům mimo prefix, včetně cest zpřístupněných jeho symbolickými odk
   se jako náhradní řešení nepoužívá.
 - Místní runner Wine nebo Proton, případně důvěryhodný archiv runneru. Proton
   navíc vyžaduje cestu k instalaci Steamu a své běhové závislosti.
+- Winetricks pro instalaci komponent; Proton vyžaduje také Protontricks
+  a nainstalovanou aplikaci ve Steamu, podle níž Protontricks zvolí runtime.
 - `/proc/self/mountinfo` pro bezpečné odstranění; vytváření externích prefixů
   vyžaduje linuxové `renameat2` a podporu `RENAME_NOREPLACE` v souborovém systému.
 
@@ -177,6 +179,80 @@ na hodnotu `path`. U Protonu je `path` cesta k `pfx`; nastavte
 runner Protonu. Skutečná integrace s launcherem či runtime může vyžadovat další
 nastavení prostředí.
 
+### Komponenty a konfigurace
+
+Komponenty nebo nastavení Winetricks lze nainstalovat do základu před vytvořením
+herních prefixů nebo do jednotlivého prefixu:
+
+```bash
+prefixnest base install wine-base corefonts
+prefixnest base configure wine-base
+prefixnest prefix create my-game --base wine-base
+prefixnest prefix install my-game vcrun2022
+prefixnest prefix configure my-game
+```
+
+`configure` otevře `winecfg`; názvy komponent a nastavení jsou příkazy
+Winetricks. Volby Winetricks předávejte za `--`, například
+`prefixnest prefix install my-game -- -q win10`. Winetricks může stahovat
+a spouštět instalátory třetích stran a vyžadovat interakci nebo souhlas
+s licencí. Uživatel musí těmto instalátorům důvěřovat. Neúspěšná operace může
+ponechat změny v cílovém prostředí; automatický návrat změn není k dispozici.
+Změny základu ovlivní pouze následně vytvořené prefixy, nikoli již existující
+kopie. Před úpravou základu nebo instalací komponent do prefixu zavřete jeho
+programy. Instalace komponent čeká na ukončení procesů Wine; přetrvávající
+proces může čekání prodloužit.
+
+Pro Proton zadejte ID nainstalované aplikace ve Steamu a přesný název nástroje
+Proton známý Steamu:
+
+```bash
+protontricks -l
+prefixnest prefix install my-proton-game --steam-app-id 12345 \
+  --proton-version GE-Proton11-17-x86_64 -- -q win10
+```
+
+Stejné volby fungují i s `base install`. Aplikace ze Steamu slouží k výběru
+runtime; PrefixNest předá vlastní cestu k compatibility data. Protontricks
+a Winetricks musí být dostupné v `PATH` a Steam musí znát aplikaci i zadanou
+verzi Protonu. Před spuštěním Winetricks PrefixNest ověří, že Protontricks
+vybral zaznamenaný runner a zamýšlený prefix; nesoulad je chyba. Instalace
+z Flatpaku mohou vyžadovat wrapper dostupný na hostitelském systému a oprávnění
+k souborům. Ne každá verze Protonu, runtime nebo příkaz Winetricks je
+kompatibilní.
+
+### Instalace a spouštění aplikací
+
+```bash
+prefixnest app install my-game /absolute/path/to/setup.exe -- /silent
+prefixnest app discover my-game
+prefixnest app add my-game --prefix my-game --exe 'Program Files/My Game/game.exe'
+prefixnest app list
+prefixnest app run my-game -- --example-argument
+prefixnest app remove my-game
+
+prefixnest prefix run my-game cmd.exe -- /c echo hello
+```
+
+`app install` spustí instalátor, počká na ukončení jeho procesů Wine a vrátí
+kandidáty na spustitelné soubory v JSON. `app discover` je vypíše znovu.
+Kandidáty jsou soubory `.exe` uvnitř `drive_c` s cestou relativní k tomuto
+adresáři; systémový adresář Windows a symbolické odkazy se neprohledávají.
+Jde o seznam kandidátů, nikoli automatické určení správné hry: vyberte ji pomocí
+`app add`. Aplikace nainstalované mimo `drive_c` nelze vyhledat ani
+zaregistrovat, ale lze je spustit pomocí `prefix run`. MSI instalátor lze
+spustit s jeho cestou pro Windows pomocí
+`prefix run my-game msiexec.exe -- /i 'Z:\path\to\setup.msi'`.
+
+Argumenty za `--` se předávají programu bez interpretace shellem. Spouštěcí
+argumenty se zadávají při každém spuštění; metadata aplikace je
+neukládají. Příkazy čekají
+na spuštěný proces a jeho standardní výstup posílají na chybový výstup, aby
+standardní výstup zůstal vyhrazen JSON. `app remove` pouze zruší registraci,
+soubory nemaže. Před odstraněním prefixu zrušte registraci jeho aplikací.
+PrefixNest umožňuje souběžné spouštění v prefixu, ale během spouštění nebo
+instalace brání vlastním konfliktním operacím a odstranění prefixu.
+
 Před odstraněním prostředí zavřete všechny programy, které jej používají:
 
 ```bash
@@ -198,8 +274,8 @@ ponechte prostředí zavřené a neměňte jeho adresáře ani připojení. Runn
 být dostupný pro kontroly wineserveru. Zrušení registrace externího prefixu
 bez smazání souborů tyto kontroly neprovádí.
 
-Během vytváření kopií musí základ zůstat nezměněný. PrefixNest řadí své vlastní
-operace za sebe, ale nemůže zabránit jiným programům měnit základ. Pokud je
+Během vytváření kopií musí základ zůstat nezměněný. PrefixNest koordinuje své
+vlastní operace, ale nemůže zabránit jiným programům měnit základ. Pokud je
 inicializace nebo kopírování přerušeno, může být nutné neúplný adresář před
 opětovným použitím názvu ručně zkontrolovat a uklidit.
 
@@ -214,3 +290,8 @@ skutečných runnerů vyžadují `PREFIXNEST_TEST_WINE`, nebo
 `PREFIXNEST_TEST_PROTON` a `PREFIXNEST_TEST_STEAM`; používají izolované dočasné
 domovské a datové adresáře. Test Protonu vytváří reflinkovou kopii runneru, aby
 údržba při jeho spuštění neměnila nainstalovanou verzi.
+Pro dodatečné ověření Protontricks nastavte `PREFIXNEST_TEST_STEAM_APP_ID`
+na ID nainstalované aplikace ve Steamu a `PREFIXNEST_TEST_PROTON_VERSION` na
+přesný název nástroje ve Steamu. Test používá nainstalovaný runner přes
+Protontricks s izolovaným adresářem compatibility data. Nastavením
+`PREFIXNEST_TEST_WINETRICKS` se v testu skutečného Wine navíc ověří Winetricks.
