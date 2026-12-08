@@ -1,7 +1,7 @@
 use serde_json::{json, Value};
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::time::{Duration, Instant};
@@ -150,6 +150,42 @@ fn script(path: &Path, content: &str) {
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
 }
 
+fn managed_prefix(f: &Fixture, name: &str, external: Option<&Path>) -> PathBuf {
+    let prefix_dir = f.root().join("data/prefixes").join(name);
+    fs::create_dir_all(&prefix_dir).unwrap();
+    let data = external
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| prefix_dir.join("data"));
+    fs::create_dir_all(data.join("drive_c")).unwrap();
+    fs::create_dir_all(data.join("dosdevices")).unwrap();
+    fs::write(data.join("system.reg"), "registry").unwrap();
+    std::os::unix::fs::symlink("../drive_c", data.join("dosdevices/c:")).unwrap();
+    std::os::unix::fs::symlink("/", data.join("dosdevices/z:")).unwrap();
+
+    let mut metadata = json!({
+        "name": name,
+        "base": "base",
+        "kind": "wine",
+        "path": data,
+        "runner": f.bin.join("wine"),
+        "steam_path": null
+    });
+    if let Some(external) = external {
+        let identity = fs::symlink_metadata(external).unwrap();
+        metadata["external"] = json!({
+            "data": external,
+            "device": identity.dev(),
+            "inode": identity.ino()
+        });
+    }
+    fs::write(
+        prefix_dir.join("prefix.json"),
+        serde_json::to_vec(&metadata).unwrap(),
+    )
+    .unwrap();
+    data
+}
+
 #[test]
 fn desktop_open_runs_exe_and_msi_in_selected_prefix() {
     let f = Fixture::new("wine");
@@ -186,6 +222,196 @@ fn desktop_open_runs_exe_and_msi_in_selected_prefix() {
         ])
         .status
         .success());
+}
+
+#[test]
+fn managed_prefix_backup_restores_to_a_new_name_without_overwriting() {
+    let f = Fixture::new("wine");
+    let original = managed_prefix(&f, "game", None);
+    fs::write(original.join("drive_c/save.dat"), "save data").unwrap();
+    let long_path = Path::new("drive_c")
+        .join("a".repeat(80))
+        .join("b".repeat(40))
+        .join("long-name.exe");
+    fs::create_dir_all(original.join(&long_path).parent().unwrap()).unwrap();
+    fs::write(original.join(&long_path), "long path data").unwrap();
+    let secret = f.root().join("outside-secret");
+    fs::write(&secret, "must not be copied through a symlink").unwrap();
+    std::os::unix::fs::symlink(&secret, original.join("drive_c/outside-link")).unwrap();
+    let backup = f.root().join("game.tar.zst");
+
+    f.ok(&[
+        "prefix",
+        "backup",
+        "game",
+        "--output",
+        backup.to_str().unwrap(),
+    ]);
+    assert!(!f
+        .run(&[
+            "prefix",
+            "backup",
+            "game",
+            "--output",
+            backup.to_str().unwrap(),
+        ])
+        .status
+        .success());
+
+    f.ok(&[
+        "prefix",
+        "restore",
+        backup.to_str().unwrap(),
+        "--name",
+        "restored",
+    ]);
+    let restored = f.root().join("data/prefixes/restored/data");
+    assert_eq!(
+        fs::read_to_string(restored.join("drive_c/save.dat")).unwrap(),
+        "save data"
+    );
+    assert_eq!(
+        fs::read_to_string(restored.join(&long_path)).unwrap(),
+        "long path data"
+    );
+    assert_eq!(
+        fs::read_link(restored.join("dosdevices/c:")).unwrap(),
+        Path::new("../drive_c")
+    );
+    assert_eq!(
+        fs::read_link(restored.join("dosdevices/z:")).unwrap(),
+        Path::new("/")
+    );
+    assert_eq!(
+        fs::read_link(restored.join("drive_c/outside-link")).unwrap(),
+        secret
+    );
+    let metadata: Value = serde_json::from_slice(
+        &fs::read(f.root().join("data/prefixes/restored/prefix.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(metadata["name"], "restored");
+    assert_eq!(metadata["path"].as_str(), Some(restored.to_str().unwrap()));
+
+    fs::write(restored.join("drive_c/save.dat"), "keep this").unwrap();
+    assert!(!f
+        .run(&[
+            "prefix",
+            "restore",
+            backup.to_str().unwrap(),
+            "--name",
+            "restored",
+        ])
+        .status
+        .success());
+    assert_eq!(
+        fs::read_to_string(restored.join("drive_c/save.dat")).unwrap(),
+        "keep this"
+    );
+}
+
+#[test]
+fn external_prefix_backup_is_rejected_and_restore_rejects_bad_archives() {
+    let f = Fixture::new("wine");
+    let external = f.root().join("external");
+    fs::create_dir(&external).unwrap();
+    managed_prefix(&f, "external", Some(&external));
+    let backup = f.root().join("backup.tar.zst");
+    let output = f.run(&[
+        "prefix",
+        "backup",
+        "external",
+        "--output",
+        backup.to_str().unwrap(),
+    ]);
+    assert!(!output.status.success());
+    assert!(String::from_utf8_lossy(&output.stderr).contains("external prefixes"));
+    assert!(external.join("system.reg").is_file());
+
+    let corrupt = f.root().join("corrupt.tar.zst");
+    fs::write(&corrupt, b"not an archive").unwrap();
+    assert!(!f
+        .run(&[
+            "prefix",
+            "restore",
+            corrupt.to_str().unwrap(),
+            "--name",
+            "corrupt",
+        ])
+        .status
+        .success());
+    assert!(!f.root().join("data/prefixes/corrupt").exists());
+}
+
+#[test]
+fn restore_rejects_archive_paths_outside_the_staging_directory() {
+    use std::io::Write;
+
+    let f = Fixture::new("wine");
+    let archive_path = f.root().join("traversal.tar.zst");
+    let mut archive = tar::Builder::new(Vec::new());
+    let mut header = tar::Header::new_gnu();
+    header.set_size(6);
+    header.set_cksum();
+    archive
+        .append_data(&mut header, "escape", &b"escape"[..])
+        .unwrap();
+    let mut contents = archive.into_inner().unwrap();
+    contents[..100].fill(0);
+    contents[..9].copy_from_slice(b"../escape");
+    contents[148..156].fill(b' ');
+    let checksum: u64 = contents[..512].iter().map(|byte| u64::from(*byte)).sum();
+    let checksum = format!("{checksum:06o}\0 ");
+    contents[148..156].copy_from_slice(checksum.as_bytes());
+    let mut encoder =
+        zstd::stream::Encoder::new(fs::File::create(&archive_path).unwrap(), 1).unwrap();
+    encoder.write_all(&contents).unwrap();
+    encoder.finish().unwrap();
+
+    assert!(!f
+        .run(&[
+            "prefix",
+            "restore",
+            archive_path.to_str().unwrap(),
+            "--name",
+            "escaped",
+        ])
+        .status
+        .success());
+    assert!(!f.root().join("escape").exists());
+    assert!(!f.root().join("data/prefixes/escaped").exists());
+}
+
+#[test]
+fn doctor_checks_registered_prefix_runners_without_launching_them() {
+    let f = Fixture::new("wine");
+    managed_prefix(&f, "game", None);
+    managed_prefix(&f, "healthy", None);
+    script(
+        &f.bin.join("wineserver"),
+        "#!/bin/sh\ntouch \"$FAKE_WINESERVER_RAN\"\nexit 0\n",
+    );
+    let prefix_file = f.root().join("data/prefixes/game/prefix.json");
+    let mut metadata: Value = serde_json::from_slice(&fs::read(&prefix_file).unwrap()).unwrap();
+    metadata["runner"] = json!(f.root().join("missing-wine"));
+    fs::write(&prefix_file, serde_json::to_vec(&metadata).unwrap()).unwrap();
+
+    let wineserver_marker = f.root().join("wineserver-ran");
+    let output = f
+        .command(&["doctor"])
+        .env("FAKE_WINESERVER_RAN", &wineserver_marker)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let checks = report["checks"].as_array().unwrap();
+    assert!(checks
+        .iter()
+        .any(|check| { check["name"] == "prefix:game:runner" && check["status"] == "error" }));
+    assert!(checks
+        .iter()
+        .any(|check| { check["name"] == "prefix:healthy:wineserver" && check["status"] == "ok" }));
+    assert!(!wineserver_marker.exists());
 }
 
 #[test]

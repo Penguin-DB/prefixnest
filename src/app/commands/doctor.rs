@@ -1,6 +1,7 @@
 use super::{AppContext, Result};
 use crate::app::{config_file, validate_prefix};
 use crate::source::{self, Config, Source, SourceKind};
+use crate::{app::Prefix, operations};
 use serde::Serialize;
 use serde_json::{json, Value};
 use std::fs;
@@ -26,6 +27,7 @@ fn check(name: impl Into<String>, status: &'static str, message: impl Into<Strin
 pub(super) fn run(context: &AppContext) -> Result<Value> {
     let mut checks = vec![check_reflinks(&context.root), check_mountinfo()];
     inspect_config(context, &mut checks);
+    inspect_prefixes(context, &mut checks)?;
 
     let status = if checks.iter().any(|check| check.status == "error") {
         "error"
@@ -35,6 +37,96 @@ pub(super) fn run(context: &AppContext) -> Result<Value> {
         "ok"
     };
     Ok(json!({ "status": status, "checks": checks }))
+}
+
+fn inspect_prefixes(context: &AppContext, checks: &mut Vec<Check>) -> Result<()> {
+    let directory = context.root.join("prefixes");
+    let mut entries: Vec<_> = fs::read_dir(&directory)?.collect::<std::io::Result<_>>()?;
+    entries.sort_by_key(|entry| entry.file_name());
+
+    for entry in entries {
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            checks.push(check(
+                "managed-prefix",
+                "error",
+                "prefix directory name is not valid UTF-8",
+            ));
+            continue;
+        };
+        match operations::prefix(&context.root, &name) {
+            Ok(prefix) => inspect_prefix_runner(&name, &prefix, checks),
+            Err(error) => checks.push(check(
+                format!("prefix:{name}"),
+                "error",
+                format!("prefix metadata or data is invalid: {error}"),
+            )),
+        }
+    }
+    Ok(())
+}
+
+fn inspect_prefix_runner(name: &str, prefix: &Prefix, checks: &mut Vec<Check>) {
+    checks.push(check(
+        format!("prefix:{name}"),
+        "ok",
+        format!("{} prefix data and metadata are valid", prefix.kind),
+    ));
+    checks.push(check_executable(
+        format!("prefix:{name}:runner"),
+        &prefix.runner,
+    ));
+
+    match crate::wineserver_path(&prefix.runner, prefix.kind == "proton") {
+        Ok(path) => checks.push(check_executable(format!("prefix:{name}:wineserver"), &path)),
+        Err(error) => checks.push(check(
+            format!("prefix:{name}:wineserver"),
+            "error",
+            error.to_string(),
+        )),
+    }
+
+    if prefix.kind == "proton" {
+        match prefix.steam_path.as_deref() {
+            Some(path) if path.is_dir() => checks.push(check(
+                format!("prefix:{name}:steam"),
+                "ok",
+                format!("Steam path is available at {}", path.display()),
+            )),
+            Some(path) => checks.push(check(
+                format!("prefix:{name}:steam"),
+                "error",
+                format!(
+                    "Steam path is missing or not a directory: {}",
+                    path.display()
+                ),
+            )),
+            None => checks.push(check(
+                format!("prefix:{name}:steam"),
+                "error",
+                "Proton prefix has no configured Steam path",
+            )),
+        }
+    }
+}
+
+fn check_executable(name: String, path: &Path) -> Check {
+    match fs::metadata(path) {
+        Ok(metadata) if metadata.is_file() && metadata.permissions().mode() & 0o111 != 0 => check(
+            name,
+            "ok",
+            format!("executable is available at {}", path.display()),
+        ),
+        Ok(_) => check(
+            name,
+            "error",
+            format!("not an executable file: {}", path.display()),
+        ),
+        Err(error) => check(
+            name,
+            "error",
+            format!("cannot inspect {}: {error}", path.display()),
+        ),
+    }
 }
 
 fn check_reflinks(root: &Path) -> Check {

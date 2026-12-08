@@ -186,7 +186,15 @@ fn download(url: &str, digest: &str, cache: &Path) -> Result<PathBuf> {
     Ok(destination)
 }
 
-fn extract_archive(input: impl Read, extracted: &Path) -> Result<()> {
+pub(crate) fn extract_archive(input: impl Read, extracted: &Path) -> Result<()> {
+    extract_archive_with_limit(input, extracted, MAX_UNPACKED_BYTES)
+}
+
+pub(crate) fn extract_archive_with_limit(
+    input: impl Read,
+    extracted: &Path,
+    max_unpacked_bytes: u64,
+) -> Result<()> {
     let mut input = BufReader::new(input);
     let magic = input.fill_buf()?;
     let decoded: Box<dyn Read> = if magic.starts_with(&[0x1f, 0x8b]) {
@@ -211,7 +219,7 @@ fn extract_archive(input: impl Read, extracted: &Path) -> Result<()> {
         size = size
             .checked_add(entry.size())
             .ok_or("archive size overflow")?;
-        if size > MAX_UNPACKED_BYTES {
+        if size > max_unpacked_bytes {
             return Err("archive exceeds the extracted size limit".into());
         }
         if kind.is_pax_global_extensions() {

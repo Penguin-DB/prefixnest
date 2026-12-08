@@ -62,22 +62,43 @@ Version-tagged releases provide ready-to-use archives for
 [GitHub Releases page](https://github.com/Penguin-DB/prefixnest/releases).
 Each includes the executable, shell completions, a man page, and license and
 project documentation. The binaries require Linux with glibc and `liblzma`.
+The same releases also include `.deb` packages for Debian/Ubuntu and `.rpm`
+packages for Fedora and compatible distributions, for x86_64 and ARM64.
+Packages install the CLI, man page, and Bash, Fish, and Zsh completions:
+
+```bash
+sudo apt install ./prefixnest_*_amd64.deb
+# Or on Fedora:
+sudo dnf install ./prefixnest-*-x86_64-unknown-linux-gnu.rpm
+```
+
+Use the system package manager to update package installations; `prefixnest
+upgrade` only updates eligible user-local binary or Cargo installations.
+Release assets include `SBOM-cargo.json`, a CycloneDX dependency inventory.
 Download the archive for your architecture and `SHA256SUMS` from the same
-release, then verify the downloaded archive with
+release, then verify the downloaded archive, package, or SBOM with
 `sha256sum --ignore-missing -c SHA256SUMS`. This detects
 corruption; it is not a publisher signature. GitHub also stores a
-Sigstore-signed build attestation for each archive, verifiable with the
-GitHub CLI:
+Sigstore-signed build attestation for each archive, package, and the SBOM,
+verifiable with the GitHub CLI:
 
 ```bash
 gh attestation verify ./prefixnest-vX.Y.Z-aarch64-unknown-linux-gnu.tar.gz \
   --repo Penguin-DB/prefixnest
 ```
 
-Replace `X.Y.Z` with the release version and use the matching archive for
-your architecture. After verifying it, extract the archive and install its
+Replace `X.Y.Z` with the release version and verify the corresponding
+downloaded asset. After verifying an archive, extract it and install its
 `bin/prefixnest` in `~/.local/bin/prefixnest` to use binary self-upgrades.
 Ensure `~/.local/bin` is on your `PATH`.
+
+Release builds use the Rust toolchain pinned in `rust-toolchain.toml`. The
+release workflow builds the executable twice from different source paths and
+requires byte-for-byte identical binaries. To run that check locally:
+
+```bash
+bash scripts/verify-reproducible-build.sh x86_64-unknown-linux-gnu
+```
 
 With GNU Make:
 
@@ -161,9 +182,10 @@ The sections below cover configuration, Proton, downloaded runners,
 Winetricks components, applications and removal in detail.
 
 Run `prefixnest doctor` to check the selected data directory, mount
-information, configured runner sources and optional component tools. It
-prints a JSON report, does not download remote sources, and exits nonzero if
-a required check fails.
+information, configured runner sources, every managed prefix's structure and
+runner/wineserver availability, and optional component tools. It prints a
+JSON report, does not run Wine or download remote sources, and exits nonzero
+if a required check fails.
 
 For examples of launching registered applications from Lutris or Heroic, see
 the [launcher integration guide](docs/launcher-integration.md).
@@ -489,6 +511,24 @@ Windows path.
   conflicting operations and removal while a launch or installation is
   running.
 
+### Backing up and restoring prefixes
+
+Back up a managed prefix while its programs are closed, then restore it under
+a new name:
+
+```bash
+prefixnest prefix backup my-game --output ./my-game.tar.zst
+prefixnest prefix restore ./my-game.tar.zst --name my-game-restored
+```
+
+Backups include the prefix data and its Wine/Proton runner metadata; they
+preserve Wine symlinks. Prefixes registered at external paths are deliberately
+excluded, and backup refuses to traverse mounted directories. Archives are
+limited to 128 GiB of uncompressed data and one million entries. Restore never
+replaces an existing prefix. The archive does not contain Wine, Proton, Steam,
+or the reusable base; stored runner and Steam paths are absolute paths from
+the original installation and must be available on the restoring system.
+
 ### Removing prefixes and bases
 
 Close all programs using the environment before deleting it:
@@ -527,19 +567,22 @@ referenced by a managed prefix.
 Unit tests are in `tests/unit/`; CLI and runtime integration tests are in
 `tests/`. Run `cargo test`.
 
-- CI validates the generated desktop entry and Open With MIME registration on
-  Ubuntu 22.04 and 24.04. To run the same check locally, install
-  `desktop-file-utils` and `shared-mime-info`, and ensure GLib's `gio` command
-  is available:
+- CI validates desktop entry and Open With registration on Ubuntu 22.04 and
+  24.04, then launches the generated entry under Xvfb and interacts with the
+  GTK/GIO and KDE KIO handlers. Both open the prefix chooser and run a fixture
+  EXE. This tests desktop activation, not a complete GNOME Shell or Plasma
+  session.
+  To run the checks locally, install `desktop-file-utils`, `shared-mime-info`,
+  `libgtk-3-bin`, `kio`, `kde-cli-tools`, `libkf5service-bin`, `dbus-x11`,
+  `xvfb`, `xdotool`, `zenity`, and GLib's `gio`:
 
   ```bash
   cargo build --locked
   bash scripts/desktop-integration-test.sh "$PWD/target/debug/prefixnest"
+  xvfb-run -a dbus-run-session -- \
+    bash scripts/desktop-gui-test.sh "$PWD/target/debug/prefixnest"
   ```
 
-  On KDE systems, the script also rebuilds the service cache when
-  `kbuildsycoca5` or `kbuildsycoca6` is installed. This headless check does
-  not simulate choosing “Open With” or interacting with the prefix dialog.
 - After publishing a stable release, the release workflow installs the
   previous supported release in isolated directories and exercises binary
   and Cargo upgrade/rollback paths.

@@ -12,27 +12,39 @@ jobs:
     name: Format, lint and test
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.1
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: make check
 
   desktop-integration:
-    name: Validate desktop integration (${{ matrix.os }})
+    name: Test desktop integration (${{ matrix.os }})
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-22.04, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.1
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Install desktop integration tools
         run: |
           sudo apt-get update
-          sudo apt-get install --yes desktop-file-utils libglib2.0-bin liblzma-dev shared-mime-info
-      - name: Build and validate the generated desktop entry
+          sudo apt-get install --yes desktop-file-utils libglib2.0-bin liblzma-dev \
+            kde-cli-tools kio libgtk-3-bin libkf5service-bin rpm shared-mime-info \
+            xdotool xvfb zenity
+      - name: Build and validate desktop registrations
         run: |
           cargo build --locked
           bash scripts/desktop-integration-test.sh "$PWD/target/debug/prefixnest"
+      - name: Activate the generated entry and launch a fixture EXE
+        run: |
+          xvfb-run -a dbus-run-session -- \
+            bash scripts/desktop-gui-test.sh "$PWD/target/debug/prefixnest"

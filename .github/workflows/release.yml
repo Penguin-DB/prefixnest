@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   build:
-    name: Build release archive
+    name: Build release packages
     strategy:
       fail-fast: false
       matrix:
@@ -21,9 +21,16 @@ jobs:
             runner: ubuntu-22.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.1
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Install Linux package builders
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes binutils dpkg-dev file rpm
 
       - name: Verify tag matches package version
         env:
@@ -39,7 +46,17 @@ jobs:
         run: |
           make check
           make docs
-          cargo build --locked --release --target "${{ matrix.target }}"
+          bash scripts/verify-reproducible-build.sh "${{ matrix.target }}"
+
+      - name: Build Debian and RPM packages
+        env:
+          TAG: ${{ github.ref_name }}
+          TARGET: ${{ matrix.target }}
+        run: |
+          version="${TAG#v}"
+          bash scripts/package-linux.sh "$TARGET" "$version" dist
+          dpkg-deb --info dist/*.deb
+          rpm -qp --requires dist/*.rpm
 
       - name: Package release assets
         env:
@@ -56,33 +73,87 @@ jobs:
           install -m 644 target/completions/* "dist/$package/share/prefixnest/completions/"
           install -m 644 README.md CHANGELOG.md LICENSE-MIT LICENSE-APACHE "dist/$package/"
           install -m 644 docs/*.md "dist/$package/docs/"
-          tar -C dist -czf "dist/$package.tar.gz" "$package"
-          (cd dist && sha256sum "$package.tar.gz" > "SHA256SUMS-$TARGET")
+          source_date_epoch="$(git log -1 --format=%ct)"
+          tar --sort=name --mtime="@$source_date_epoch" --owner=0 --group=0 \
+            --numeric-owner -C dist -cf - "$package" |
+            gzip -n > "dist/$package.tar.gz"
+          (cd dist && sha256sum "$package.tar.gz" *.deb *.rpm > "SHA256SUMS-$TARGET")
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: prefixnest-release-${{ github.ref_name }}-${{ matrix.target }}
           path: |
             dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
             dist/SHA256SUMS-${{ matrix.target }}
           if-no-files-found: error
           retention-days: 1
 
+  sbom:
+    name: Generate dependency SBOM
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.1
+      - name: Generate CycloneDX SBOM
+        run: |
+          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          cargo cyclonedx --format json --target all --spec-version 1.5
+          mkdir -p dist
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "prefixnest") | .version')"
+          root_ref="$(jq -r '.metadata.component["bom-ref"]' prefixnest.cdx.json)"
+          purl="pkg:cargo/prefixnest@$version"
+          jq --arg root_ref "$root_ref" --arg purl "$purl" '
+            walk(
+              if type == "string" then
+                if . == $root_ref then $purl
+                elif startswith($root_ref + " bin-target-") then
+                  $purl + "#" + ltrimstr($root_ref + " ")
+                else
+                  gsub("\\?download_url=file://\\."; "")
+                end
+              else .
+              end
+            )
+            | .metadata.component.purl = $purl
+          ' prefixnest.cdx.json > dist/SBOM-cargo.json
+          jq -e '.bomFormat == "CycloneDX" and .specVersion == "1.5"' dist/SBOM-cargo.json
+          if grep -Fq "$GITHUB_WORKSPACE" dist/SBOM-cargo.json ||
+            grep -Fq 'file://' dist/SBOM-cargo.json; then
+            echo "SBOM contains a local filesystem path" >&2
+            exit 1
+          fi
+          (cd dist && sha256sum SBOM-cargo.json > SHA256SUMS-SBOM)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prefixnest-sbom-${{ github.ref_name }}
+          path: |
+            dist/SBOM-cargo.json
+            dist/SHA256SUMS-SBOM
+          if-no-files-found: error
+          retention-days: 1
+
   attest:
-    name: Attest release archives
-    needs: build
+    name: Attest release assets
+    needs: [build, sbom]
     runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
       attestations: write
-      artifact-metadata: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: prefixnest-release-${{ github.ref_name }}-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prefixnest-sbom-${{ github.ref_name }}
+          path: dist
 
       - name: Verify release checksums
         run: |
@@ -90,22 +161,30 @@ jobs:
             (cd dist && sha256sum -c "$(basename "$sums")")
           done
 
-      - uses: actions/attest@v4
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
-          subject-path: dist/*.tar.gz
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.deb
+            dist/*.rpm
+            dist/SBOM-cargo.json
 
   publish:
     name: Publish GitHub release
-    needs: [build, attest]
+    needs: [build, sbom, attest]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: prefixnest-release-${{ github.ref_name }}-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: prefixnest-sbom-${{ github.ref_name }}
+          path: dist
 
       - name: Create release and upload archives
         env:
@@ -115,7 +194,8 @@ jobs:
           cat dist/SHA256SUMS-* > dist/SHA256SUMS
           prerelease=()
           if [[ "$TAG" == *-* ]]; then prerelease+=(--prerelease); fi
-          gh release create "$TAG" dist/*.tar.gz dist/SHA256SUMS \
+          gh release create "$TAG" dist/*.tar.gz dist/*.deb dist/*.rpm \
+            dist/SBOM-cargo.json dist/SHA256SUMS \
             --repo "$GITHUB_REPOSITORY" \
             --verify-tag \
             --title "PrefixNest $TAG" \
@@ -131,9 +211,12 @@ jobs:
       contents: read
       attestations: read
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
+        with:
+          toolchain: 1.99.1
+          components: clippy,rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Test binary and Cargo upgrade paths
         env:
           GH_TOKEN: ${{ github.token }}

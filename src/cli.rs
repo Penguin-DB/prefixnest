@@ -243,4 +243,18 @@ pub(crate) enum PrefixCommand {
         #[arg(long)]
         delete_files: bool,
     },
+    /// Create a compressed backup of a managed prefix.
+    Backup {
+        name: String,
+        /// New archive path; existing files are never overwritten.
+        #[arg(long)]
+        output: PathBuf,
+    },
+    /// Restore a backup as a new prefix; existing prefixes are never overwritten.
+    Restore {
+        archive: PathBuf,
+        /// New name for the restored prefix.
+        #[arg(long)]
+        name: String,
+    },
 }

@@ -63,20 +63,43 @@ Vydání označená verzovacím tagem nabízejí také hotové archivy pro
 [GitHub Releases](https://github.com/Penguin-DB/prefixnest/releases).
 Každý obsahuje spustitelný soubor, nápovědy pro shelly, man stránku a licenci
 s dokumentací projektu. Binární soubory vyžadují Linux s glibc a `liblzma`.
+Vydání obsahují také balíčky `.deb` pro Debian/Ubuntu a `.rpm` pro Fedoru
+a kompatibilní distribuce, pro x86_64 i ARM64. Balíčky instalují CLI,
+man stránku a nápovědy pro Bash, Fish a Zsh:
+
+```bash
+sudo apt install ./prefixnest_*_amd64.deb
+# Nebo ve Fedoře:
+sudo dnf install ./prefixnest-*-x86_64-unknown-linux-gnu.rpm
+```
+
+Instalace z balíčku se aktualizuje správcem balíčků; `prefixnest upgrade`
+aktualizuje pouze podporované uživatelské instalace binárního souboru nebo
+Cargo. Vydání obsahují také `SBOM-cargo.json`, seznam závislostí ve formátu
+CycloneDX.
 Stáhněte archiv pro svou architekturu i `SHA256SUMS` a ověřte jej příkazem
-`sha256sum --ignore-missing -c SHA256SUMS`. Kontrolní součet odhalí poškození, není však
-podpisem vydavatele. GitHub také ukládá ke každému archivu podepsanou
-attestaci sestavení, kterou lze ověřit pomocí GitHub CLI:
+`sha256sum --ignore-missing -c SHA256SUMS`; soubor zahrnuje archiv, balíčky
+i SBOM. Kontrolní součet odhalí poškození, není však podpisem vydavatele.
+GitHub navíc ukládá podepsanou attestaci sestavení ke každému archivu,
+balíčku i SBOM. Ověřit ji lze pomocí GitHub CLI:
 
 ```bash
 gh attestation verify ./prefixnest-vX.Y.Z-aarch64-unknown-linux-gnu.tar.gz \
   --repo Penguin-DB/prefixnest
 ```
 
-`X.Y.Z` nahraďte verzí vydání a použijte archiv odpovídající své architektuře.
-Po ověření archiv rozbalte a jeho `bin/prefixnest` nainstalujte jako
+`X.Y.Z` nahraďte verzí vydání a ověřte stažený artefakt. Po ověření archivu
+jej rozbalte a jeho `bin/prefixnest` nainstalujte jako
 `~/.local/bin/prefixnest`, pokud chcete používat upgrade binárního souboru.
 Zajistěte, aby byl adresář `~/.local/bin` v proměnné `PATH`.
+
+Vydání se sestavují připnutým toolchainem Rust z `rust-toolchain.toml`.
+Workflow sestaví binární soubor dvakrát z různých cest ke zdrojům a vyžaduje
+shodu bajt po bajtu. Kontrolu lze spustit i místně:
+
+```bash
+bash scripts/verify-reproducible-build.sh x86_64-unknown-linux-gnu
+```
 
 S GNU Make:
 
@@ -161,9 +184,11 @@ Následující části podrobně popisují konfiguraci, Proton, stahované runne
 komponenty Winetricks, aplikace a odstraňování.
 
 Příkaz `prefixnest doctor` zkontroluje vybraný datový adresář, informace
-o přípojných bodech, nakonfigurované zdroje runnerů a volitelné nástroje pro
-instalaci komponent. Vypíše JSON, vzdálené zdroje nestahuje a při chybě
-povinné kontroly skončí nenulovým návratovým kódem.
+o přípojných bodech, nakonfigurované zdroje runnerů, strukturu každého
+spravovaného prefixu, dostupnost jeho runneru a wineserveru i volitelné
+nástroje pro instalaci komponent. Vypíše JSON, Wine nespouští, vzdálené
+zdroje nestahuje a při chybě povinné kontroly skončí nenulovým návratovým
+kódem.
 
 Příklady spouštění registrovaných aplikací z Lutrisu nebo Heroicu najdete
 v [návodu k integraci s launchery](launcher-integration.cs.md).
@@ -494,6 +519,24 @@ pro Windows pomocí `prefix run my-game msiexec.exe -- /i 'Z:\path\to\setup.msi'
 - PrefixNest umožňuje souběžné spouštění v prefixu, ale během spouštění nebo
   instalace brání vlastním konfliktním operacím a odstranění prefixu.
 
+### Zálohování a obnova prefixů
+
+Zálohujte spravovaný prefix po zavření jeho programů a obnovte jej pod novým
+jménem:
+
+```bash
+prefixnest prefix backup my-game --output ./my-game.tar.zst
+prefixnest prefix restore ./my-game.tar.zst --name my-game-restored
+```
+
+Záloha obsahuje data prefixu a metadata runneru Wine/Protonu; symbolické
+odkazy Wine zachovává. Prefixy registrované na externích cestách se
+vynechávají a zálohování odmítne procházet připojené souborové systémy.
+Archiv je omezen na 128 GiB rozbalených dat a milion položek. Obnova nikdy
+nepřepisuje existující prefix. Archiv neobsahuje Wine, Proton, Steam ani
+opakovaně použitelný základ; uložené cesty k runneru a Steamu jsou absolutní
+cesty z původní instalace a na obnovovaném systému musí být dostupné.
+
 ### Odstraňování prefixů a základů
 
 Před odstraněním prostředí zavřete všechny programy, které jej používají:
@@ -531,19 +574,22 @@ nelze odstranit, dokud na něj odkazuje spravovaný prefix.
 Jednotkové testy jsou v `tests/unit/`; integrační testy CLI a skutečných
 runnerů v `tests/`. Spusťte `cargo test`.
 
-- CI kontroluje vygenerovaný desktop soubor i registraci v nabídce „Otevřít
-  pomocí“ v Ubuntu 22.04 a 24.04. Stejnou kontrolu lze spustit lokálně po
-  instalaci balíčků `desktop-file-utils` a `shared-mime-info`; musí být
-  dostupný také příkaz `gio` z GLib:
+- CI kontroluje vygenerovaný desktop soubor a registraci „Otevřít pomocí“
+  v Ubuntu 22.04 a 24.04. Pod Xvfb následně aktivuje GTK/GIO i KDE KIO
+  handler. Oba otevřou dialog pro výběr prefixu a spustí testovací EXE.
+  Testuje se aktivace desktop souboru, nikoli kompletní relace GNOME Shellu
+  nebo Plasma. Lokálně je nutné nainstalovat `desktop-file-utils`,
+  `shared-mime-info`, `libgtk-3-bin`, `kio`, `kde-cli-tools`,
+  `libkf5service-bin`, `dbus-x11`, `xvfb`, `xdotool`, `zenity` a příkaz `gio`
+  z GLib:
 
   ```bash
   cargo build --locked
   bash scripts/desktop-integration-test.sh "$PWD/target/debug/prefixnest"
+  xvfb-run -a dbus-run-session -- \
+    bash scripts/desktop-gui-test.sh "$PWD/target/debug/prefixnest"
   ```
 
-  Na KDE skript navíc obnoví cache služeb, pokud je nainstalovaný
-  `kbuildsycoca5` nebo `kbuildsycoca6`. Jde o test bez grafického prostředí;
-  nesimuluje výběr „Otevřít pomocí“ ani práci s dialogem pro volbu prefixu.
 - Po zveřejnění stabilního vydání release workflow nainstaluje předchozí
   podporovanou verzi do izolovaných adresářů a otestuje binární i Cargo
   upgrade a rollback.

@@ -2,6 +2,19 @@
 
 Notable changes to PrefixNest are documented here.
 
+## Unreleased
+
+### Added
+
+- Compressed backups and safe new-name restores for managed prefixes.
+- Debian and RPM release packages, a CycloneDX SBOM, and byte-for-byte
+  reproducible executable-build verification.
+- GTK/GIO desktop activation tests and prefix runner diagnostics.
+
+### Changed
+
+- Pin GitHub Actions to immutable commits and update them with Dependabot.
+
 ## [0.2.4] - 2026-12-08
 
 ### Fixed
