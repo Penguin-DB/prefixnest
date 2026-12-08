@@ -76,7 +76,7 @@ Description: Space-efficient Wine and Proton prefix manager
 EOF
 chmod 755 "$stage/DEBIAN"
 chmod 644 "$stage/DEBIAN/control"
-deb="$output_dir/prefixnest_${package_version}_${deb_arch}.deb"
+deb="$output_dir/prefixnest_${version}_${deb_arch}.deb"
 dpkg-deb --root-owner-group --build "$stage" "$deb"
 
 rpmbuild_top="$work/rpmbuild"
@@ -128,6 +128,6 @@ EOF
 rpmbuild --define "_topdir $rpmbuild_top" -bb "$spec"
 rpm=$(find "$rpmbuild_top/RPMS" -type f -name '*.rpm' -print -quit)
 test -n "$rpm"
-install -m 644 "$rpm" "$output_dir/prefixnest-${package_version}-${target}.rpm"
+install -m 644 "$rpm" "$output_dir/prefixnest-${version}-${target}.rpm"
 
-printf '%s\n' "$deb" "$output_dir/prefixnest-${package_version}-${target}.rpm"
+printf '%s\n' "$deb" "$output_dir/prefixnest-${version}-${target}.rpm"

@@ -67,8 +67,9 @@ if [[ -z "$window" ]]; then
   exit 1
 fi
 
+sleep 1
 xdotool windowfocus --sync "$window"
-xdotool key Return
+xdotool key Down Return
 echo "Selected the prefix; waiting for the fixture runner."
 for _ in $(seq 1 100); do
   if [[ -f "$data/launched" ]]; then break; fi
@@ -125,8 +126,9 @@ if [[ -z "$window" ]]; then
   exit 1
 fi
 
+sleep 1
 xdotool windowfocus --sync "$window"
-xdotool key Return
+xdotool key Down Return
 for _ in $(seq 1 100); do
   if [[ -f "$data/launched" ]]; then break; fi
   sleep 0.1
