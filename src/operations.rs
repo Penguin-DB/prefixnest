@@ -1,5 +1,6 @@
-use crate::{name, paths, read_json, validate_prefix, verify_external, write_json};
-use crate::{Base, Prefix, Result};
+use crate::app::{name, read_json, validate_prefix, verify_external, write_json};
+use crate::app::{Base, Prefix, Result};
+use crate::paths;
 use clap::Subcommand;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

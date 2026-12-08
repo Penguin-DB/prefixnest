@@ -2,12 +2,14 @@
 
 Notable changes to PrefixNest are documented here.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-08
 
 ### Added
 
-- Cargo package metadata and MIT OR Apache-2.0 licensing.
-- GitHub Actions CI for formatting, Clippy and tests.
-- Commands to generate shell completions and a man page, with a `make docs`
-  target.
-- Launcher integration examples for Lutris and Heroic.
+- Manage Wine and Proton sources, reusable bases, and reflinked game prefixes.
+- Import prepared bases and register pinned runner releases from the catalog.
+- Install Winetricks components, discover and register applications, and run
+  them with their recorded runner.
+- Generate shell completions and a man page; includes Lutris and Heroic
+  integration guides.
+- Cargo package metadata, MIT OR Apache-2.0 licensing, and GitHub Actions CI.
