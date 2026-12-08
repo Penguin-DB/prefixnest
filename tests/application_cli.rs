@@ -151,6 +151,44 @@ fn script(path: &Path, content: &str) {
 }
 
 #[test]
+fn desktop_open_runs_exe_and_msi_in_selected_prefix() {
+    let f = Fixture::new("wine");
+    if !f.create_prefix() {
+        return;
+    }
+    let prefix = f.root().join("data/prefixes/game/data");
+    fs::create_dir(prefix.join("dosdevices")).unwrap();
+    std::os::unix::fs::symlink("/", prefix.join("dosdevices/z:")).unwrap();
+    let exe = f.root().join("game setup.EXE");
+    let msi = f.root().join("install.msi");
+    fs::write(&exe, "").unwrap();
+    fs::write(&msi, "").unwrap();
+    script(&f.bin.join("zenity"), "#!/bin/sh\nprintf 'game\\n'\n");
+
+    f.ok(&["desktop", "open", exe.to_str().unwrap()]);
+    let call = fs::read_to_string(prefix.join("call")).unwrap();
+    assert!(call.contains(exe.to_str().unwrap()));
+    assert!(call.starts_with(f.root().to_str().unwrap()));
+
+    f.ok(&["desktop", "open", "--prefix", "game", msi.to_str().unwrap()]);
+    let call = fs::read_to_string(prefix.join("call")).unwrap();
+    assert!(call.contains("msiexec.exe\n/i\nZ:\\"));
+    assert!(call.contains("install.msi"));
+    let unsupported = f.root().join("data.txt");
+    fs::write(&unsupported, "").unwrap();
+    assert!(!f
+        .run(&[
+            "desktop",
+            "open",
+            "--prefix",
+            "game",
+            unsupported.to_str().unwrap()
+        ])
+        .status
+        .success());
+}
+
+#[test]
 fn shared_components_and_application_lifecycle() {
     let f = Fixture::new("wine");
     f.ok(&["base", "install", "base", "corefonts"]);

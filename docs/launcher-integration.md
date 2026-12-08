@@ -34,6 +34,37 @@ Add game arguments after `--`, for example:
 prefixnest app run my-game -- --windowed
 ```
 
+## Example with Proton
+
+Register an installed Proton or GE-Proton runner and the Steam installation
+that it uses. Use the absolute path to the runner's `proton` executable:
+
+```bash
+prefixnest source add my-proton --kind proton \
+  --path /absolute/path/to/Proton/proton \
+  --steam-path /absolute/path/to/Steam
+prefixnest base create proton-base --source my-proton
+prefixnest prefix create my-proton-game --base proton-base
+```
+
+Install the game into this prefix, then use the executable path reported by
+`app discover` to register it:
+
+```bash
+prefixnest app install my-proton-game /absolute/path/to/game-setup.exe
+prefixnest app discover my-proton-game
+prefixnest app add my-proton-game-app --prefix my-proton-game \
+  --exe 'Program Files/Example Game/game.exe'
+prefixnest app run my-proton-game-app
+```
+
+The path passed to `--exe` must match one of the discovered paths. PrefixNest
+uses the recorded Proton runner and Steam path when launching the app. In
+Lutris or Heroic, select a native/Linux launch option and configure
+`prefixnest app run` as described below; do not wrap it in another Proton
+runner. If using a custom data directory, pass the same `--data-dir` value
+when creating the prefix and launching the app.
+
 ## Lutris
 
 Add a game using the **Linux** runner, then set the executable to the
@@ -65,6 +96,8 @@ The exact labels differ between Heroic versions.
 
 - Run the same command in a terminal first. PrefixNest errors are written to
   stderr; successful command output is JSON on stdout.
+- Run `prefixnest doctor` to check the data filesystem and configured runner
+  paths before debugging launcher settings.
 - Confirm the selected application is registered with `prefixnest app list`
   and that the launcher uses the same data directory used to create it.
 - If you need to launch an executable that is not registered, use

@@ -33,6 +33,37 @@ přidejte za `--`, například:
 prefixnest app run my-game -- --windowed
 ```
 
+## Příklad s Protonem
+
+Zaregistrujte nainstalovaný Proton nebo GE-Proton a instalaci Steamu, kterou
+runner používá. Zadejte absolutní cestu ke spustitelnému souboru `proton`:
+
+```bash
+prefixnest source add my-proton --kind proton \
+  --path /absolutni/cesta/k/Protonu/proton \
+  --steam-path /absolutni/cesta/ke/Steamu
+prefixnest base create proton-base --source my-proton
+prefixnest prefix create my-proton-game --base proton-base
+```
+
+Nainstalujte hru do prefixu a zaregistrujte cestu ke spustitelnému souboru,
+kterou vypíše `app discover`:
+
+```bash
+prefixnest app install my-proton-game /absolutni/cesta/ke/game-setup.exe
+prefixnest app discover my-proton-game
+prefixnest app add my-proton-game-app --prefix my-proton-game \
+  --exe 'Program Files/Example Game/game.exe'
+prefixnest app run my-proton-game-app
+```
+
+Cesta pro `--exe` musí odpovídat jedné z nalezených cest. PrefixNest při
+spuštění aplikace použije zaznamenaný Proton i cestu ke Steamu. V Lutrisu
+nebo Heroicu zvolte nativní spuštění pro Linux a nastavte příkaz
+`prefixnest app run` podle následujících částí; nespouštějte jej přes další
+runner Proton. Při použití vlastního datového adresáře předejte stejnou
+hodnotu `--data-dir` při vytváření prefixu i spouštění aplikace.
+
 ## Lutris
 
 Přidejte hru s runnerem **Linux** a jako spustitelný soubor nastavte binární
@@ -64,6 +95,8 @@ Přesné názvy voleb se mezi verzemi Heroicu liší.
 
 - Nejdřív spusťte stejný příkaz v terminálu. Chyby PrefixNest vypisuje na
   standardní chybový výstup; úspěšný výstup je JSON na standardním výstupu.
+- Příkazem `prefixnest doctor` zkontrolujte souborový systém dat a cesty
+  nakonfigurovaných runnerů, než začnete hledat chybu v nastavení launcheru.
 - Příkazem `prefixnest app list` ověřte registraci aplikace a zkontrolujte,
   že launcher používá stejný datový adresář jako při vytváření prefixu.
 - Neregistrovaný spustitelný soubor lze spustit příkazem

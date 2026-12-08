@@ -57,6 +57,28 @@ Install the latest version from the public GitHub repository with:
 cargo install --git https://github.com/Penguin-DB/prefixnest.git --locked
 ```
 
+Future version-tagged releases will also provide ready-to-use archives for
+`x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` from the
+[GitHub Releases page](https://github.com/Penguin-DB/prefixnest/releases).
+Each includes the executable, shell completions, a man page, and license and
+project documentation. The binaries require Linux with glibc and `liblzma`.
+Download the archive for your architecture and `SHA256SUMS` from the same
+release, then verify the downloaded archive with
+`sha256sum --ignore-missing -c SHA256SUMS`. This detects
+corruption; it is not a publisher signature. GitHub also stores a
+Sigstore-signed build attestation for each archive, verifiable with the
+GitHub CLI:
+
+```bash
+gh attestation verify ./prefixnest-vX.Y.Z-aarch64-unknown-linux-gnu.tar.gz \
+  --repo Penguin-DB/prefixnest
+```
+
+Replace `X.Y.Z` with the release version and use the matching archive for
+your architecture. After verifying it, extract the archive and install its
+`bin/prefixnest` in `~/.local/bin/prefixnest` to use binary self-upgrades.
+Ensure `~/.local/bin` is on your `PATH`.
+
 With GNU Make:
 
 | Target | Effect |
@@ -84,6 +106,41 @@ Replace `bash` with `elvish`, `fish`, `powershell` or `zsh` for another shell.
 `make docs` writes completions for all supported shells and the man page under
 `target/`.
 
+### Version checks and upgrades
+
+```bash
+prefixnest version
+prefixnest version --check
+prefixnest version --check --prerelease
+prefixnest upgrade --method binary --yes
+# Or, for a Cargo installation:
+prefixnest upgrade --method cargo --yes
+# Restore a specific older release:
+prefixnest rollback --version 0.2.0 --method binary --yes
+```
+
+`version` reports the built-in version as JSON; `--check` queries GitHub's
+latest stable release. Checks are explicit, not performed in the background.
+Upgrade only installs a newer version and requires `--yes`. Neither command
+initializes the data directory. Network, rate-limit and verification errors
+are reported instead of being treated as an up-to-date result.
+Pass `--prerelease` to `version --check` or `upgrade` to include prereleases,
+selected by semantic version. `rollback` explicitly selects an older release,
+including a prerelease if named. It changes the executable only, not data,
+configuration, shell completions or man pages; older versions may not be
+compatible with data changed by a newer version. Back up your data first.
+
+The binary method requires a glibc x86_64 or ARM64 build, `gh` with access to
+GitHub attestations, and a running executable at `~/.local/bin/prefixnest`.
+It verifies the release archive's GitHub SHA-256 and its signed provenance
+for this repository, release workflow and tag before replacing the binary.
+The Cargo method requires Cargo and a running executable at
+`$CARGO_HOME/bin/prefixnest` (or `~/.cargo/bin/prefixnest`); it builds from
+the release Git tag with `--locked`. The Cargo method trusts the repository
+and tag and does **not** verify the binary attestation. Neither method upgrades
+system/package-manager installations, shell completions, or man pages; use the
+installation's package manager or update those files separately.
+
 ## Quick start
 
 ```bash
@@ -101,8 +158,50 @@ prefixnest prefix run my-game cmd.exe -- /c echo hello
 The sections below cover configuration, Proton, downloaded runners,
 Winetricks components, applications and removal in detail.
 
+Run `prefixnest doctor` to check the selected data directory, mount
+information, configured runner sources and optional component tools. It
+prints a JSON report, does not download remote sources, and exits nonzero if
+a required check fails.
+
 For examples of launching registered applications from Lutris or Heroic, see
 the [launcher integration guide](docs/launcher-integration.md).
+
+### Example for a first-time user: separate environments for two games
+
+If Wine is already installed and your data directory is on a reflink-capable
+filesystem, you can initialize one reusable base and create a separate
+environment for each game:
+
+```bash
+# Point PrefixNest at the Wine executable already installed on your system
+prefixnest source add system-wine --kind wine --path /usr/bin/wine
+
+# Set up one clean base (the first initialization can take a few minutes)
+prefixnest base create gaming-base --source system-wine
+
+# Give each game its own independent prefix
+prefixnest prefix create game-a --base gaming-base
+prefixnest prefix create game-b --base gaming-base
+
+# Install a Windows game into game-a, then inspect the discovered executables
+prefixnest app install game-a /absolute/path/to/game-setup.exe
+prefixnest app discover game-a
+
+# Register the game's executable using a path shown by app discover
+prefixnest app add game-a-app --prefix game-a \
+  --exe 'Program Files/Example Game/game.exe'
+prefixnest app run game-a-app
+```
+
+The base is a reusable starting point; each game prefix gets its own changes,
+settings, and any saves stored inside that prefix. Reflinks let the new
+prefixes initially share unchanged file data with the base instead of making
+a full independent copy, while later writes remain separate. This can save
+disk space and makes it easier to keep game-specific dependencies or
+experiments apart. Creating or changing the base later does not update
+prefixes that already exist. These separate prefixes are for organization
+and compatibility, not security isolation: Wine programs can still access
+files outside them.
 
 ## Configuration
 
@@ -325,6 +424,33 @@ filesystem permissions. Not every Proton version, runtime or Winetricks verb
 is compatible.
 
 ### Installing and running applications
+
+To open an EXE or MSI directly in a managed prefix:
+
+```bash
+prefixnest desktop open --prefix my-game /absolute/path/to/setup.exe
+prefixnest desktop open --prefix my-game /absolute/path/to/setup.msi
+```
+
+For file-manager **Open With** and double-click integration, first install
+the optional desktop entry:
+
+```bash
+# Ask which prefix to use each time:
+prefixnest desktop install
+# Or use one prefix automatically; --replace updates an existing entry:
+prefixnest desktop install --prefix my-game --replace
+```
+
+Choose “PrefixNest Windows program” in your file manager's **Open With**
+menu; use its settings to make that choice the default if desired.
+Installation does not change default associations. `zenity` is required for
+the prefix chooser, `update-desktop-database` (desktop-file-utils) for
+installation, and a terminal emulator for the desktop entry. The entry records
+the current executable and data directory: reinstall it with `--replace` if
+they change. EXE files run directly; MSI files run via `msiexec /i` and require
+the prefix's `Z:` drive to point to `/`. Files are run, not sandboxed: open
+only programs you trust.
 
 ```bash
 prefixnest app install my-game /absolute/path/to/setup.exe -- /silent

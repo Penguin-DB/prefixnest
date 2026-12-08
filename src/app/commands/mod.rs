@@ -1,5 +1,7 @@
 mod base;
 mod catalog;
+mod desktop;
+mod doctor;
 mod prefix;
 mod source;
 
@@ -16,7 +18,12 @@ pub(super) fn dispatch(context: &mut AppContext, command: Commands) -> Result<Va
         Commands::App { command } => {
             crate::operations::app_command(&context.root, command, &mut context.lock)
         }
-        Commands::Generate { .. } => {
+        Commands::Doctor => doctor::run(context),
+        Commands::Desktop { command } => desktop::run(context, command),
+        Commands::Generate { .. }
+        | Commands::Version { .. }
+        | Commands::Upgrade { .. }
+        | Commands::Rollback { .. } => {
             Err("generation command was not handled before initialization".into())
         }
     }

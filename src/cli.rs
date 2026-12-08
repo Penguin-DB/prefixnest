@@ -40,10 +40,68 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         command: operations::AppCommand,
     },
+    /// Check host prerequisites and configured runner sources.
+    Doctor,
+    /// Show the installed version, optionally checking GitHub for updates.
+    Version {
+        /// Query the latest stable GitHub release.
+        #[arg(long)]
+        check: bool,
+        /// Include prereleases when checking for updates.
+        #[arg(long, requires = "check")]
+        prerelease: bool,
+    },
+    /// Upgrade an existing installation to the latest stable release.
+    Upgrade {
+        /// Installation method to use.
+        #[arg(long, value_enum)]
+        method: crate::update::Method,
+        /// Confirm replacement of the installed executable.
+        #[arg(long)]
+        yes: bool,
+        /// Include prereleases when selecting a newer version.
+        #[arg(long)]
+        prerelease: bool,
+    },
+    /// Install a specific older release.
+    Rollback {
+        /// Version to install, for example 0.2.0.
+        #[arg(long)]
+        version: String,
+        #[arg(long, value_enum)]
+        method: crate::update::Method,
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Install or use the optional desktop file association.
+    Desktop {
+        #[command(subcommand)]
+        command: DesktopCommand,
+    },
     /// Generate shell completions or a man page.
     Generate {
         #[command(subcommand)]
         command: GenerateCommand,
+    },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum DesktopCommand {
+    /// Install an Open With entry without changing default associations.
+    Install {
+        /// Use this prefix instead of prompting when opening a file.
+        #[arg(long)]
+        prefix: Option<String>,
+        /// Replace an existing PrefixNest desktop entry.
+        #[arg(long)]
+        replace: bool,
+    },
+    /// Open an EXE or MSI in a prefix.
+    Open {
+        /// Use this prefix instead of prompting.
+        #[arg(long)]
+        prefix: Option<String>,
+        file: PathBuf,
     },
 }
 

@@ -55,6 +55,113 @@ fn generate_shell_completions_and_man_page_without_data_directory() {
 }
 
 #[test]
+fn version_and_upgrade_confirmation_do_not_initialize_data_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let version = ok(run(temp.path(), &["version"]));
+    assert_eq!(version["version"], env!("CARGO_PKG_VERSION"));
+    let upgrade = run(temp.path(), &["upgrade", "--method", "binary"]);
+    assert!(!upgrade.status.success());
+    assert!(String::from_utf8_lossy(&upgrade.stderr).contains("--yes"));
+    assert!(!temp.path().join("data").exists());
+}
+
+#[test]
+fn desktop_install_creates_an_opt_in_entry_without_overwriting() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let bin = root.join("bin");
+    fs::create_dir(&bin).unwrap();
+    script(&bin.join("update-desktop-database"), "#!/bin/sh\nexit 0\n");
+    let output = Command::new(env!("CARGO_BIN_EXE_prefixnest"))
+        .arg("--data-dir")
+        .arg(root.join("data"))
+        .arg("desktop")
+        .arg("install")
+        .env("XDG_DATA_HOME", root.join("xdg"))
+        .env("PATH", &bin)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let entry = root.join("xdg/applications/prefixnest.desktop");
+    let contents = fs::read_to_string(&entry).unwrap();
+    assert!(contents.contains("desktop open -- %f"));
+    assert!(contents.contains("application/x-msi;"));
+    let output = Command::new(env!("CARGO_BIN_EXE_prefixnest"))
+        .arg("--data-dir")
+        .arg(root.join("data"))
+        .arg("desktop")
+        .arg("install")
+        .env("XDG_DATA_HOME", root.join("xdg"))
+        .env("PATH", &bin)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert_eq!(fs::read_to_string(entry).unwrap(), contents);
+}
+
+#[test]
+fn doctor_reports_failed_prerequisites_as_json_and_returns_failure() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    let bin = root.join("bin");
+    fs::create_dir(&bin).unwrap();
+    script(
+        &bin.join("cp"),
+        "#!/bin/sh\necho 'reflinks unavailable' >&2\nexit 1\n",
+    );
+    fs::write(
+        root.join("config.json"),
+        serde_json::to_vec(&json!({"sources": {
+            "system-wine": {"kind": "wine", "path": root.join("missing-wine")},
+            "downloaded-wine": {
+                "kind": "wine",
+                "url": "https://example.org/wine.tar.gz",
+                "sha256": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+            }
+        }}))
+        .unwrap(),
+    )
+    .unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_prefixnest"))
+        .arg("--data-dir")
+        .arg(root.join("data"))
+        .arg("--config")
+        .arg(root.join("config.json"))
+        .arg("doctor")
+        .env("PATH", &bin)
+        .output()
+        .unwrap();
+
+    assert!(!output.status.success());
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["status"], "error");
+    let checks = report["checks"].as_array().unwrap();
+    assert!(checks.iter().any(|check| {
+        check["name"] == "data-directory-reflinks"
+            && check["status"] == "error"
+            && check["message"]
+                .as_str()
+                .unwrap()
+                .contains("reflinks unavailable")
+    }));
+    assert!(checks
+        .iter()
+        .any(|check| { check["name"] == "source:system-wine" && check["status"] == "error" }));
+    assert!(checks.iter().any(|check| {
+        check["name"] == "source:downloaded-wine" && check["status"] == "warning"
+    }));
+    assert!(fs::read_dir(root.join("data/sources"))
+        .unwrap()
+        .next()
+        .is_none());
+}
+
+#[test]
 fn wine_base_and_prefix_lifecycle() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

@@ -91,7 +91,7 @@ fn check_url(family: Family, url: &str) -> Result<()> {
     Ok(())
 }
 
-fn request<T: for<'a> Deserialize<'a>>(url: reqwest::Url) -> Result<T> {
+pub(crate) fn request<T: for<'a> Deserialize<'a>>(url: reqwest::Url) -> Result<T> {
     let client = reqwest::blocking::Client::builder()
         .user_agent(concat!("PrefixNest/", env!("CARGO_PKG_VERSION")))
         .connect_timeout(Duration::from_secs(30))

@@ -58,6 +58,26 @@ Nejnovější verzi z veřejného GitHub repozitáře nainstalujete příkazem:
 cargo install --git https://github.com/Penguin-DB/prefixnest.git --locked
 ```
 
+Budoucí vydání označená verzovacím tagem nabídnou také hotové archivy pro
+`x86_64-unknown-linux-gnu` a `aarch64-unknown-linux-gnu` na stránce
+[GitHub Releases](https://github.com/Penguin-DB/prefixnest/releases).
+Každý obsahuje spustitelný soubor, nápovědy pro shelly, man stránku a licenci
+s dokumentací projektu. Binární soubory vyžadují Linux s glibc a `liblzma`.
+Stáhněte archiv pro svou architekturu i `SHA256SUMS` a ověřte jej příkazem
+`sha256sum --ignore-missing -c SHA256SUMS`. Kontrolní součet odhalí poškození, není však
+podpisem vydavatele. GitHub také ukládá ke každému archivu podepsanou
+attestaci sestavení, kterou lze ověřit pomocí GitHub CLI:
+
+```bash
+gh attestation verify ./prefixnest-vX.Y.Z-aarch64-unknown-linux-gnu.tar.gz \
+  --repo Penguin-DB/prefixnest
+```
+
+`X.Y.Z` nahraďte verzí vydání a použijte archiv odpovídající své architektuře.
+Po ověření archiv rozbalte a jeho `bin/prefixnest` nainstalujte jako
+`~/.local/bin/prefixnest`, pokud chcete používat upgrade binárního souboru.
+Zajistěte, aby byl adresář `~/.local/bin` v proměnné `PATH`.
+
 S GNU Make:
 
 | Cíl | Účinek |
@@ -85,6 +105,42 @@ Místo `bash` lze použít `elvish`, `fish`, `powershell` nebo `zsh`.
 `make docs` vygeneruje nápovědy pro všechny podporované shelly a man stránku
 do adresáře `target/`.
 
+### Kontrola verze a upgrade
+
+```bash
+prefixnest version
+prefixnest version --check
+prefixnest version --check --prerelease
+prefixnest upgrade --method binary --yes
+# Nebo pro instalaci pomocí Carga:
+prefixnest upgrade --method cargo --yes
+# Návrat na konkrétní starší vydání:
+prefixnest rollback --version 0.2.0 --method binary --yes
+```
+
+`version` vypíše verzi jako JSON; `--check` zjišťuje nejnovější stabilní
+vydání na GitHubu. Kontrola probíhá pouze na požádání, nikoli na pozadí.
+Upgrade nainstaluje jen novější verzi a vyžaduje potvrzení `--yes`. Tyto
+příkazy neinicializují datový adresář. Síťové chyby, omezení GitHub API
+a chyby ověření jsou hlášeny jako chyby, nikoli jako aktuální verze.
+Volba `--prerelease` u `version --check` nebo `upgrade` zahrne také
+předběžná vydání a vybírá podle sémantické verze. `rollback` výslovně
+vybírá starší vydání, včetně předběžného, pokud jej zadáte. Mění jen
+spustitelný soubor, nikoli data, konfiguraci, nápovědy shellů či man stránky;
+starší verze nemusí být kompatibilní s daty změněnými novější verzí. Data
+proto nejprve zálohujte.
+
+Binární metoda vyžaduje sestavení pro glibc x86_64 či ARM64, nástroj `gh`
+s přístupem k GitHub attestacím a spuštěný program v `~/.local/bin/prefixnest`.
+Před výměnou ověří SHA-256 archivu podle GitHubu a podepsanou provenienci
+pro tento repozitář, release workflow a tag. Metoda Cargo vyžaduje Cargo
+a spuštěný program v `$CARGO_HOME/bin/prefixnest` (nebo
+`~/.cargo/bin/prefixnest`); sestaví vydaný Git tag s `--locked`. Metoda Cargo
+důvěřuje repozitáři a tagu a **neověřuje** attestaci binárního souboru.
+Žádná z metod neaktualizuje systémové instalace spravované balíčkovacím
+nástrojem, nápovědy shellů ani man stránky; použijte správce balíčků nebo
+tyto soubory aktualizujte zvlášť.
+
 ## Rychlý start
 
 ```bash
@@ -102,8 +158,49 @@ prefixnest prefix run my-game cmd.exe -- /c echo hello
 Následující části podrobně popisují konfiguraci, Proton, stahované runnery,
 komponenty Winetricks, aplikace a odstraňování.
 
+Příkaz `prefixnest doctor` zkontroluje vybraný datový adresář, informace
+o přípojných bodech, nakonfigurované zdroje runnerů a volitelné nástroje pro
+instalaci komponent. Vypíše JSON, vzdálené zdroje nestahuje a při chybě
+povinné kontroly skončí nenulovým návratovým kódem.
+
 Příklady spouštění registrovaných aplikací z Lutrisu nebo Heroicu najdete
 v [návodu k integraci s launchery](launcher-integration.cs.md).
+
+### Příklad pro začátečníky: oddělená prostředí pro dvě hry
+
+Pokud už máte nainstalované Wine a datový adresář leží na souborovém systému
+podporujícím reflinky, můžete jednou připravit základ a vytvořit samostatné
+prostředí pro každou hru:
+
+```bash
+# Nastavte cestu ke stávajícímu Wine v systému
+prefixnest source add system-wine --kind wine --path /usr/bin/wine
+
+# Vytvořte čistý, opakovaně použitelný základ
+prefixnest base create gaming-base --source system-wine
+
+# Každá hra dostane vlastní prefix
+prefixnest prefix create game-a --base gaming-base
+prefixnest prefix create game-b --base gaming-base
+
+# Nainstalujte Windows hru do game-a a zjistěte cestu k jejímu programu
+prefixnest app install game-a /absolutni/cesta/ke/game-setup.exe
+prefixnest app discover game-a
+
+# Použijte jednu z cest vypsaných příkazem app discover
+prefixnest app add game-a-app --prefix game-a \
+  --exe 'Program Files/Example Game/game.exe'
+prefixnest app run game-a-app
+```
+
+Základ je opakovaně použitelný výchozí stav; každý herní prefix má vlastní
+změny, nastavení i případné uložené pozice, pokud jsou uvnitř prefixu.
+Díky reflinkům mohou nové prefixy zpočátku sdílet nezměněná data se základem,
+místo aby vznikla úplná nezávislá kopie; pozdější zápisy jsou oddělené.
+Šetří to místo a usnadňuje oddělit závislosti nebo experimenty pro různé
+hry. Pozdější změny základu neaktualizují již vytvořené prefixy. Oddělení
+slouží k organizaci a kompatibilitě, nikoli jako bezpečnostní izolace:
+programy Wine mohou přistupovat i k souborům mimo prefix.
 
 ## Konfigurace
 
@@ -335,6 +432,33 @@ a oprávnění k souborům. Ne každá verze Protonu, runtime nebo příkaz
 Winetricks je kompatibilní.
 
 ### Instalace a spouštění aplikací
+
+EXE nebo MSI lze přímo spustit ve spravovaném prefixu:
+
+```bash
+prefixnest desktop open --prefix my-game /absolutni/cesta/k/setup.exe
+prefixnest desktop open --prefix my-game /absolutni/cesta/k/setup.msi
+```
+
+Pro otevření přes správce souborů a dvojklik nejprve nainstalujte volitelnou
+položku:
+
+```bash
+# Při každém otevření vybrat prefix:
+prefixnest desktop install
+# Nebo použít jeden prefix; --replace aktualizuje existující položku:
+prefixnest desktop install --prefix my-game --replace
+```
+
+Ve správci souborů zvolte v nabídce **Otevřít pomocí** položku „PrefixNest
+Windows program“; chcete-li ji používat při dvojkliku, nastavte ji tam jako
+výchozí. Instalace výchozí asociace nemění. Výběr prefixu vyžaduje `zenity`,
+instalace `update-desktop-database` (desktop-file-utils) a položka používá
+terminálový emulátor. Položka zaznamenává aktuální spustitelný soubor
+a datový adresář: při jejich změně ji nainstalujte znovu pomocí `--replace`.
+EXE se spouští přímo, MSI přes `msiexec /i` a vyžaduje, aby disk `Z:` prefixu
+ukazoval na `/`. Soubory se spouští bez sandboxu: otevírejte jen programy,
+kterým důvěřujete.
 
 ```bash
 prefixnest app install my-game /absolute/path/to/setup.exe -- /silent

@@ -2,7 +2,18 @@
 
 Notable changes to PrefixNest are documented here.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-08
+
+### Added
+
+- Beginner-focused example for setting up separate game prefixes.
+- `prefixnest doctor` checks data-directory reflinks, mount information,
+  configured runner sources, and optional component tools.
+- GitHub Actions releases for x86_64 and ARM64, with signed build attestations.
+- Proton examples for launching applications through Lutris and Heroic.
+- `version`, `version --check`, and explicit binary or Cargo upgrades.
+- Opt-in prerelease updates and rollback to a specific older release.
+- Opt-in desktop integration for opening EXE and MSI files in a chosen prefix.
 
 ### Changed
 

@@ -616,6 +616,35 @@ pub(crate) fn run() -> Result<()> {
             }
             return Ok(());
         }
+        Commands::Version { check, prerelease } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&crate::update::version(check, prerelease)?)?
+            );
+            return Ok(());
+        }
+        Commands::Upgrade {
+            method,
+            yes,
+            prerelease,
+        } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&crate::update::upgrade(method, yes, prerelease)?)?
+            );
+            return Ok(());
+        }
+        Commands::Rollback {
+            method,
+            yes,
+            version,
+        } => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&crate::update::rollback(method, yes, &version)?)?
+            );
+            return Ok(());
+        }
         command => command,
     };
     let root = match cli.data_dir {
@@ -641,7 +670,13 @@ pub(crate) fn run() -> Result<()> {
             return Err(format!("managed directory is not a directory: {}", path.display()).into());
         }
     }
+    let is_doctor = matches!(&command, Commands::Doctor);
     let output = commands::dispatch(&mut context, command)?;
+    let doctor_failed =
+        is_doctor && output.get("status").and_then(serde_json::Value::as_str) == Some("error");
     println!("{}", serde_json::to_string_pretty(&output)?);
+    if doctor_failed {
+        return Err("doctor found failed checks".into());
+    }
     Ok(())
 }
