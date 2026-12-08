@@ -376,7 +376,8 @@ ordinary removal only unregisters it and leaves its files untouched. To
 delete those files as well, use
 `prefixnest prefix remove my-game --delete-files --yes`. File deletion checks
 the original external directory's identity, refuses mounts at or below it,
-and checks the associated wineserver. A base cannot be removed while
+checks the associated wineserver, and removes entries relative to open
+directory handles without following symlinks. A base cannot be removed while
 referenced by a managed prefix.
 
 ### Concurrency and safety notes

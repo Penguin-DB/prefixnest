@@ -383,8 +383,9 @@ běžné odstranění pouze zruší registraci a soubory ponechá. Pro smazání
 těchto souborů použijte
 `prefixnest prefix remove my-game --delete-files --yes`. Před smazáním se
 ověřuje identita původního externího adresáře, odmítají se přípojné body
-v něm nebo pod ním a kontroluje se příslušný wineserver. Základ nelze
-odstranit, dokud na něj odkazuje spravovaný prefix.
+v něm nebo pod ním a kontroluje se příslušný wineserver. Položky se odstraňují
+relativně k otevřeným adresářům a bez následování symbolických odkazů. Základ
+nelze odstranit, dokud na něj odkazuje spravovaný prefix.
 
 ### Souběh a bezpečnostní poznámky
 

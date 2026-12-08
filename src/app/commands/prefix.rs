@@ -73,6 +73,16 @@ fn remove_prefix(
     yes: bool,
     delete_files: bool,
 ) -> Result<Value> {
+    remove_prefix_with_mount_check(context, name, yes, delete_files, paths::ensure_no_mounts)
+}
+
+fn remove_prefix_with_mount_check(
+    context: &mut AppContext,
+    name: &str,
+    yes: bool,
+    delete_files: bool,
+    ensure_no_mounts: impl Fn(&std::path::Path) -> Result<()>,
+) -> Result<Value> {
     let root = &context.root;
     if !yes {
         return Err(
@@ -109,11 +119,11 @@ fn remove_prefix(
                 return Err("invalid external prefix location".into());
             }
             verify_external(external)?;
-            paths::ensure_no_mounts(&external.data)?;
+            ensure_no_mounts(&external.data)?;
             check_prefix_stopped(&prefix)?;
             verify_external(external)?;
-            paths::ensure_no_mounts(&external.data)?;
-            fs::remove_dir_all(&external.data)?;
+            ensure_no_mounts(&external.data)?;
+            paths::remove_external_directory(&external.data, external.device, external.inode)?;
         }
         remove_managed(root, "prefixes", name, "prefix.json").map_err(|error| {
             format!(
@@ -130,5 +140,64 @@ fn remove_prefix(
         check_prefix_stopped(&prefix)?;
         remove_managed(root, "prefixes", name, "prefix.json")?;
         Ok(json!({ "removed": name }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::{write_json, External};
+    use std::os::unix::fs::MetadataExt;
+
+    #[test]
+    fn mounted_child_blocks_external_prefix_deletion_and_unregistration() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("managed");
+        let prefix_dir = root.join("prefixes/game");
+        let external = temp.path().join("external");
+        let nested_mount = external.join("mounted");
+        std::fs::create_dir_all(&prefix_dir).unwrap();
+        std::fs::create_dir_all(root.join("locks")).unwrap();
+        std::fs::create_dir_all(root.join("apps")).unwrap();
+        std::fs::create_dir_all(&nested_mount).unwrap();
+        std::fs::write(external.join("keep"), "prefix data").unwrap();
+        std::fs::write(nested_mount.join("keep"), "mounted data").unwrap();
+
+        let metadata = std::fs::symlink_metadata(&external).unwrap();
+        let prefix = Prefix {
+            name: "game".into(),
+            base: "base".into(),
+            kind: "wine".into(),
+            path: external.clone(),
+            runner: temp.path().join("wine"),
+            steam_path: None,
+            external: Some(External {
+                data: external.clone(),
+                device: metadata.dev(),
+                inode: metadata.ino(),
+            }),
+        };
+        write_json(&prefix_dir.join("prefix.json"), &prefix).unwrap();
+        let mountinfo = format!(
+            "31 20 0:44 / {} rw,relatime - tmpfs tmpfs rw\n",
+            nested_mount.display()
+        );
+        let mut context = AppContext {
+            root,
+            config_path: None,
+            lock: None,
+        };
+
+        let result = remove_prefix_with_mount_check(&mut context, "game", true, true, |path| {
+            paths::ensure_no_mounts_with_info(path, mountinfo.as_bytes())
+        });
+
+        assert!(result
+            .unwrap_err()
+            .to_string()
+            .contains("it contains a mount"));
+        assert!(external.join("keep").is_file());
+        assert!(nested_mount.join("keep").is_file());
+        assert!(prefix_dir.join("prefix.json").is_file());
     }
 }

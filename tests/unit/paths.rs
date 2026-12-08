@@ -1,4 +1,6 @@
 use super::*;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
 
 #[test]
 fn detects_mounts_including_escaped_and_nested_paths() {
@@ -27,4 +29,43 @@ fn publish_never_replaces_existing_directory() {
     let target = temp.path().join("new");
     publish_new(&source, &target).unwrap();
     assert!(target.join("source-file").exists());
+}
+
+#[test]
+fn removes_verified_directory_without_following_symlinks() {
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("external");
+    let outside = temp.path().join("outside");
+    fs::create_dir_all(target.join("nested")).unwrap();
+    fs::create_dir(&outside).unwrap();
+    fs::write(target.join("nested/file"), "prefix").unwrap();
+    fs::write(outside.join("keep"), "outside").unwrap();
+    std::os::unix::fs::symlink(&outside, target.join("external-link")).unwrap();
+    let metadata = fs::symlink_metadata(&target).unwrap();
+
+    remove_external_directory(&target, metadata.dev(), metadata.ino()).unwrap();
+
+    assert!(!target.exists());
+    assert_eq!(fs::read_to_string(outside.join("keep")).unwrap(), "outside");
+}
+
+#[test]
+fn refuses_to_remove_replacement_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let target = temp.path().join("external");
+    let moved = temp.path().join("original");
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("keep"), "original").unwrap();
+    let metadata = fs::symlink_metadata(&target).unwrap();
+    fs::rename(&target, &moved).unwrap();
+    fs::create_dir(&target).unwrap();
+    fs::write(target.join("keep"), "replacement").unwrap();
+
+    assert!(remove_external_directory(&target, metadata.dev(), metadata.ino()).is_err());
+
+    assert_eq!(
+        fs::read_to_string(target.join("keep")).unwrap(),
+        "replacement"
+    );
+    assert_eq!(fs::read_to_string(moved.join("keep")).unwrap(), "original");
 }
