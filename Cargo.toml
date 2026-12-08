@@ -1,6 +1,6 @@
 [package]
 name = "prefixnest"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2021"
 description = "Space-efficient Wine and Proton prefix manager for Linux using filesystem reflinks"
 license = "MIT OR Apache-2.0"

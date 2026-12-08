@@ -2,6 +2,14 @@
 
 Notable changes to PrefixNest are documented here.
 
+## [0.2.4] - 2026-12-08
+
+### Fixed
+
+- Install the XZ development library in the Ubuntu 24.04 desktop CI job.
+- Run the full release upgrade and rollback smoke test from the
+  authenticated-API baseline.
+
 ## [0.2.3] - 2026-12-08
 
 ### Fixed
