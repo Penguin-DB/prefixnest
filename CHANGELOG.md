@@ -2,7 +2,7 @@
 
 Notable changes to PrefixNest are documented here.
 
-## Unreleased
+## [0.3.0] - 2026-12-08
 
 ### Added
 
