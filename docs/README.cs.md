@@ -123,6 +123,8 @@ vydání na GitHubu. Kontrola probíhá pouze na požádání, nikoli na pozadí
 Upgrade nainstaluje jen novější verzi a vyžaduje potvrzení `--yes`. Tyto
 příkazy neinicializují datový adresář. Síťové chyby, omezení GitHub API
 a chyby ověření jsou hlášeny jako chyby, nikoli jako aktuální verze.
+Pokud je nastaveno `GH_TOKEN` nebo `GITHUB_TOKEN`, PrefixNest jej použije pro
+autentizované požadavky API a odešle jej pouze přes HTTPS na `api.github.com`.
 Volba `--prerelease` u `version --check` nebo `upgrade` zahrne také
 předběžná vydání a vybírá podle sémantické verze. `rollback` výslovně
 vybírá starší vydání, včetně předběžného, pokud jej zadáte. Mění jen

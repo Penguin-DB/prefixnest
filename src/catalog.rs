@@ -104,9 +104,15 @@ pub(crate) fn request<T: for<'a> Deserialize<'a>>(url: reqwest::Url) -> Result<T
             }
         }))
         .build()?;
-    let response = client
-        .get(url)
-        .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+    let token = std::env::var("GH_TOKEN")
+        .ok()
+        .filter(|token| !token.is_empty())
+        .or_else(|| {
+            std::env::var("GITHUB_TOKEN")
+                .ok()
+                .filter(|token| !token.is_empty())
+        });
+    let response = api_request(&client, url, token.as_deref())
         .send()
         .map_err(|e| e.without_url())?
         .error_for_status()
@@ -120,6 +126,23 @@ pub(crate) fn request<T: for<'a> Deserialize<'a>>(url: reqwest::Url) -> Result<T
         return Err("catalog response is too large".into());
     }
     Ok(serde_json::from_slice(&bytes)?)
+}
+
+fn api_request(
+    client: &reqwest::blocking::Client,
+    url: reqwest::Url,
+    token: Option<&str>,
+) -> reqwest::blocking::RequestBuilder {
+    let github_api = url.scheme() == "https"
+        && url.host_str() == Some("api.github.com")
+        && url.port_or_known_default() == Some(443);
+    let request = client
+        .get(url)
+        .header(reqwest::header::ACCEPT, "application/vnd.github+json");
+    match (github_api, token.filter(|token| !token.is_empty())) {
+        (true, Some(token)) => request.bearer_auth(token),
+        _ => request,
+    }
 }
 
 fn url(family: Family, tag: Option<&str>, page: u32) -> Result<reqwest::Url> {

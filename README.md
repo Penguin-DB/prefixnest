@@ -124,6 +124,8 @@ latest stable release. Checks are explicit, not performed in the background.
 Upgrade only installs a newer version and requires `--yes`. Neither command
 initializes the data directory. Network, rate-limit and verification errors
 are reported instead of being treated as an up-to-date result.
+For authenticated GitHub API requests, PrefixNest uses `GH_TOKEN` or
+`GITHUB_TOKEN` when set; the token is sent only to `api.github.com` over HTTPS.
 Pass `--prerelease` to `version --check` or `upgrade` to include prereleases,
 selected by semantic version. `rollback` explicitly selects an older release,
 including a prerelease if named. It changes the executable only, not data,

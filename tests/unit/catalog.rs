@@ -59,3 +59,30 @@ fn release_tag_is_encoded_as_one_url_component() {
     assert!(result.as_str().ends_with("/tags/tag%2Fwith%2Fslash"));
     assert!(url(Family::GeProton, None, 0).is_err());
 }
+
+#[test]
+fn github_token_is_sent_only_to_the_github_api() {
+    let client = reqwest::blocking::Client::new();
+    let authenticated_request = api_request(
+        &client,
+        reqwest::Url::parse("https://api.github.com/repos/Penguin-DB/prefixnest/releases").unwrap(),
+        Some("test-token"),
+    )
+    .build()
+    .unwrap();
+    assert_eq!(
+        authenticated_request.headers()[reqwest::header::AUTHORIZATION],
+        "Bearer test-token"
+    );
+
+    let external_request = api_request(
+        &client,
+        reqwest::Url::parse("https://example.org/releases").unwrap(),
+        Some("test-token"),
+    )
+    .build()
+    .unwrap();
+    assert!(!external_request
+        .headers()
+        .contains_key(reqwest::header::AUTHORIZATION));
+}

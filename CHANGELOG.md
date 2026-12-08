@@ -2,6 +2,15 @@
 
 Notable changes to PrefixNest are documented here.
 
+## [0.2.3] - 2026-12-08
+
+### Fixed
+
+- Use optional `GH_TOKEN` or `GITHUB_TOKEN` credentials for GitHub API
+  requests to avoid anonymous rate limits.
+- Bootstrap the post-release smoke test when upgrading from a release that
+  predates authenticated API requests.
+
 ## [0.2.2] - 2026-12-08
 
 ### Added
