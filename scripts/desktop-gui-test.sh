@@ -101,7 +101,7 @@ else
   exit 1
 fi
 
-printf '[Default Applications]\napplication/vnd.microsoft.portable-executable=prefixnest-gui-test.desktop;\n' \
+printf '[Default Applications]\napplication/x-ms-dos-executable=prefixnest-gui-test.desktop;\n' \
   > "$XDG_CONFIG_HOME/mimeapps.list"
 update-desktop-database "$applications"
 "$kbuildsycoca" --noincremental
@@ -109,7 +109,7 @@ rm -f -- "$data/launched"
 
 echo "Launching the KDE KIO handler and waiting for the prefix chooser."
 timeout 45s "$kio_client" exec "file://$installer" \
-  application/vnd.microsoft.portable-executable >"$work/kio-launch.log" 2>&1 &
+  application/x-ms-dos-executable >"$work/kio-launch.log" 2>&1 &
 launcher=$!
 window=
 for _ in $(seq 1 100); do
