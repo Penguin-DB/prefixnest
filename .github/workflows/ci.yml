@@ -16,3 +16,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: make check
+
+  desktop-integration:
+    name: Validate desktop integration (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Install desktop integration tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes desktop-file-utils shared-mime-info libglib2.0-bin
+      - name: Build and validate the generated desktop entry
+        run: |
+          cargo build --locked
+          bash scripts/desktop-integration-test.sh "$PWD/target/debug/prefixnest"

@@ -529,6 +529,22 @@ nelze odstranit, dokud na něj odkazuje spravovaný prefix.
 Jednotkové testy jsou v `tests/unit/`; integrační testy CLI a skutečných
 runnerů v `tests/`. Spusťte `cargo test`.
 
+- CI kontroluje vygenerovaný desktop soubor i registraci v nabídce „Otevřít
+  pomocí“ v Ubuntu 22.04 a 24.04. Stejnou kontrolu lze spustit lokálně po
+  instalaci balíčků `desktop-file-utils` a `shared-mime-info`; musí být
+  dostupný také příkaz `gio` z GLib:
+
+  ```bash
+  cargo build --locked
+  bash scripts/desktop-integration-test.sh "$PWD/target/debug/prefixnest"
+  ```
+
+  Na KDE skript navíc obnoví cache služeb, pokud je nainstalovaný
+  `kbuildsycoca5` nebo `kbuildsycoca6`. Jde o test bez grafického prostředí;
+  nesimuluje výběr „Otevřít pomocí“ ani práci s dialogem pro volbu prefixu.
+- Po zveřejnění stabilního vydání release workflow nainstaluje předchozí
+  podporovanou verzi do izolovaných adresářů a otestuje binární i Cargo
+  upgrade a rollback.
 - Testy vyžadující skutečné reflinky danou část přeskočí, pokud je dočasný
   souborový systém nepodporuje; pro jejich provedení nastavte `TMPDIR` na
   adresář na Btrfs. Ignorovaný test `reflink_shares_physical_extents` navíc

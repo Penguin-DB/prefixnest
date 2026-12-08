@@ -525,6 +525,22 @@ referenced by a managed prefix.
 Unit tests are in `tests/unit/`; CLI and runtime integration tests are in
 `tests/`. Run `cargo test`.
 
+- CI validates the generated desktop entry and Open With MIME registration on
+  Ubuntu 22.04 and 24.04. To run the same check locally, install
+  `desktop-file-utils` and `shared-mime-info`, and ensure GLib's `gio` command
+  is available:
+
+  ```bash
+  cargo build --locked
+  bash scripts/desktop-integration-test.sh "$PWD/target/debug/prefixnest"
+  ```
+
+  On KDE systems, the script also rebuilds the service cache when
+  `kbuildsycoca5` or `kbuildsycoca6` is installed. This headless check does
+  not simulate choosing “Open With” or interacting with the prefix dialog.
+- After publishing a stable release, the release workflow installs the
+  previous supported release in isolated directories and exercises binary
+  and Cargo upgrade/rollback paths.
 - Tests requiring actual reflinks skip that part when the temporary
   filesystem lacks support; set `TMPDIR` to a directory on Btrfs to exercise
   it. The ignored `reflink_shares_physical_extents` test additionally

@@ -2,6 +2,14 @@
 
 Notable changes to PrefixNest are documented here.
 
+## [0.2.2] - 2026-12-08
+
+### Added
+
+- Post-release smoke tests for binary and Cargo upgrade and rollback.
+- Desktop-entry and Open With MIME-registration checks on Ubuntu 22.04 and
+  24.04.
+
 ## [0.2.1] - 2026-12-08
 
 ### Fixed

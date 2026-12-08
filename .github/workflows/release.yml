@@ -121,3 +121,21 @@ jobs:
             --title "PrefixNest $TAG" \
             "${prerelease[@]}" \
             --generate-notes
+
+  smoke:
+    name: Test release upgrade and rollback
+    needs: publish
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Test binary and Cargo upgrade paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: bash scripts/release-smoke-test.sh "$TAG"
