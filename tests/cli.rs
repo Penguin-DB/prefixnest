@@ -30,6 +30,31 @@ fn script(path: &Path, text: &str) {
 }
 
 #[test]
+fn generate_shell_completions_and_man_page_without_data_directory() {
+    let temp = tempfile::tempdir().unwrap();
+    let completions = run(temp.path(), &["generate", "completions", "bash"]);
+    assert!(
+        completions.status.success(),
+        "{}",
+        String::from_utf8_lossy(&completions.stderr)
+    );
+    let completions = String::from_utf8(completions.stdout).unwrap();
+    assert!(completions.contains("prefixnest"));
+    assert!(completions.contains("generate"));
+
+    let man = run(temp.path(), &["generate", "man"]);
+    assert!(
+        man.status.success(),
+        "{}",
+        String::from_utf8_lossy(&man.stderr)
+    );
+    let man = String::from_utf8(man.stdout).unwrap();
+    assert!(man.contains(".TH prefixnest 1"));
+    assert!(man.contains("Generate shell completions or a man page"));
+    assert!(!temp.path().join("data").exists());
+}
+
+#[test]
 fn wine_base_and_prefix_lifecycle() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path();

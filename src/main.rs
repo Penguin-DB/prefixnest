@@ -4,7 +4,7 @@ mod operations;
 mod paths;
 mod source;
 
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use serde::{Deserialize, Serialize};
 use source::{Source, SourceKind};
 use std::error::Error;
@@ -56,6 +56,22 @@ enum Commands {
         #[command(subcommand)]
         command: operations::AppCommand,
     },
+    /// Generate shell completions or a man page.
+    Generate {
+        #[command(subcommand)]
+        command: GenerateCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum GenerateCommand {
+    /// Print shell completions to stdout.
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
+    /// Print the man page to stdout.
+    Man,
 }
 
 #[derive(Subcommand)]
@@ -767,6 +783,22 @@ fn lock_root(root: &Path) -> Result<fs::File> {
 
 fn run() -> Result<()> {
     let cli = Cli::parse();
+    let config_path = cli.config;
+    let command = match cli.command {
+        Commands::Generate { command } => {
+            let mut app = Cli::command();
+            match command {
+                GenerateCommand::Completions { shell } => {
+                    clap_complete::generate(shell, &mut app, "prefixnest", &mut io::stdout());
+                }
+                GenerateCommand::Man => {
+                    clap_mangen::Man::new(app).render(&mut io::stdout())?;
+                }
+            }
+            return Ok(());
+        }
+        command => command,
+    };
     let root = match cli.data_dir {
         Some(path) => path,
         None => default_dir("XDG_DATA_HOME", ".local/share")?,
@@ -786,7 +818,7 @@ fn run() -> Result<()> {
             return Err(format!("managed directory is not a directory: {}", path.display()).into());
         }
     }
-    let output = match cli.command {
+    let output = match command {
         Commands::Catalog { command } => match command {
             CatalogCommand::List { family, page } => {
                 serde_json::to_value(catalog::list(family, page)?)?
@@ -800,12 +832,12 @@ fn run() -> Result<()> {
                 steam_path,
             } => {
                 let source = catalog::source(family, &tag, &asset, subpath, steam_path)?;
-                config::add(&config_file(cli.config)?, &name, source)?;
+                config::add(&config_file(config_path.clone())?, &name, source)?;
                 serde_json::json!({ "added": name, "tag": tag, "asset": asset })
             }
         },
         Commands::Source { command } => {
-            let path = config_file(cli.config)?;
+            let path = config_file(config_path.clone())?;
             match command {
                 SourceCommand::List => serde_json::to_value(source::load(&path)?.sources)?,
                 SourceCommand::Add(args) => {
@@ -834,7 +866,7 @@ fn run() -> Result<()> {
         Commands::Base {
             command: BaseCommand::Create { name, source },
         } => {
-            let config = config_file(cli.config)?;
+            let config = config_file(config_path.clone())?;
             serde_json::to_value(create_base(&root, &source::load(&config)?, &name, &source)?)?
         }
         Commands::Base {
@@ -962,6 +994,9 @@ fn run() -> Result<()> {
             )?
         }
         Commands::App { command } => operations::app_command(&root, command, &mut lock)?,
+        Commands::Generate { .. } => {
+            return Err("generation command was not handled before initialization".into());
+        }
         Commands::Prefix {
             command:
                 PrefixCommand::Remove {

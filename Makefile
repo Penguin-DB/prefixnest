@@ -1,4 +1,4 @@
-.PHONY: build release install test fmt fmt-check lint check clean
+.PHONY: build release install docs completions man test fmt fmt-check lint check clean
 
 build:
 	cargo build
@@ -8,6 +8,18 @@ release:
 
 install:
 	cargo install --path . --locked
+
+docs: completions man
+
+completions:
+	mkdir -p target/completions
+	@for shell in bash elvish fish powershell zsh; do \
+		cargo run --quiet -- generate completions $$shell > target/completions/prefixnest.$$shell || exit; \
+	done
+
+man:
+	mkdir -p target/man
+	cargo run --quiet -- generate man > target/man/prefixnest.1
 
 test:
 	cargo test
