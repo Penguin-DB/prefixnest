@@ -54,7 +54,7 @@ timeout 45s gtk-launch prefixnest-gui-test "$installer" >"$work/gtk-launch.log" 
 launcher=$!
 window=
 for _ in $(seq 1 100); do
-  if xdotool search --name PrefixNest >"$work/windows" 2>/dev/null; then
+  if xdotool search --onlyvisible --name '^PrefixNest$' >"$work/windows" 2>/dev/null; then
     window=$(head -n 1 "$work/windows")
     break
   fi
@@ -67,7 +67,8 @@ if [[ -z "$window" ]]; then
   exit 1
 fi
 
-xdotool key --window "$window" Return
+xdotool windowfocus --sync "$window"
+xdotool key Return
 echo "Selected the prefix; waiting for the fixture runner."
 for _ in $(seq 1 100); do
   if [[ -f "$data/launched" ]]; then break; fi
@@ -111,7 +112,7 @@ timeout 45s "$kio_client" exec "file://$installer" \
 launcher=$!
 window=
 for _ in $(seq 1 100); do
-  if xdotool search --name PrefixNest >"$work/windows" 2>/dev/null; then
+  if xdotool search --onlyvisible --name '^PrefixNest$' >"$work/windows" 2>/dev/null; then
     window=$(head -n 1 "$work/windows")
     break
   fi
@@ -124,7 +125,8 @@ if [[ -z "$window" ]]; then
   exit 1
 fi
 
-xdotool key --window "$window" Return
+xdotool windowfocus --sync "$window"
+xdotool key Return
 for _ in $(seq 1 100); do
   if [[ -f "$data/launched" ]]; then break; fi
   sleep 0.1
