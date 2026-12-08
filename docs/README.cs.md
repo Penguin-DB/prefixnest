@@ -58,7 +58,7 @@ Nejnovější verzi z veřejného GitHub repozitáře nainstalujete příkazem:
 cargo install --git https://github.com/Penguin-DB/prefixnest.git --locked
 ```
 
-Budoucí vydání označená verzovacím tagem nabídnou také hotové archivy pro
+Vydání označená verzovacím tagem nabízejí také hotové archivy pro
 `x86_64-unknown-linux-gnu` a `aarch64-unknown-linux-gnu` na stránce
 [GitHub Releases](https://github.com/Penguin-DB/prefixnest/releases).
 Každý obsahuje spustitelný soubor, nápovědy pro shelly, man stránku a licenci

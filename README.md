@@ -57,7 +57,7 @@ Install the latest version from the public GitHub repository with:
 cargo install --git https://github.com/Penguin-DB/prefixnest.git --locked
 ```
 
-Future version-tagged releases will also provide ready-to-use archives for
+Version-tagged releases provide ready-to-use archives for
 `x86_64-unknown-linux-gnu` and `aarch64-unknown-linux-gnu` from the
 [GitHub Releases page](https://github.com/Penguin-DB/prefixnest/releases).
 Each includes the executable, shell completions, a man page, and license and

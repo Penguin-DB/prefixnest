@@ -2,6 +2,12 @@
 
 Notable changes to PrefixNest are documented here.
 
+## [0.2.1] - 2026-12-08
+
+### Fixed
+
+- Specify the repository when publishing releases from the workflow.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added
