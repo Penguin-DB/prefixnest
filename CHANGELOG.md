@@ -2,6 +2,12 @@
 
 Notable changes to PrefixNest are documented here.
 
+## Unreleased
+
+### Changed
+
+- Reference GitHub Actions by version instead of commit SHA.
+
 ## [0.3.0] - 2026-12-08
 
 ### Added

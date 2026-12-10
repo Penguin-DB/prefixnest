@@ -18,8 +18,36 @@ each one. No background service or mount is needed.
 > programs can access files outside the prefix, including paths exposed by
 > its symlinks.
 
+## Why PrefixNest?
+
+Every Wine or Proton environment combines a registry, DLLs, components,
+game settings, and application files. Without a clean separation, one game,
+test, or experiment can affect the others. Rebuilding a known-good
+environment usually means copying directories manually, repeating
+installations, and trying to track down changes.
+
+PrefixNest solves this by using one verified base prefix as the starting point
+for multiple independent prefixes:
+
+- **Keep experiments isolated.** Registry, component, and configuration
+  changes in one game or app stay separate from the other prefixes.
+- **Create copies quickly and efficiently.** Reflinks share unchanged data,
+  so prefixes do not need a complete copy of every file.
+- **Start from clean, reproducible bases.** A new prefix begins from a known
+  state and can be recreated if it becomes damaged.
+- **Manage everything with one CLI.** Organize Wine and Proton runners,
+  different bases, and multiple prefixes from a single interface.
+- **Avoid background infrastructure.** PrefixNest needs no background service
+  or additional mount or filesystem setup.
+
+This is especially useful for players who run several games, users testing
+configurations, or developers trying third-party tools or modules. PrefixNest
+keeps these environments manageable and makes them easy to recreate. Wine and
+Proton are still not security sandboxes.
+
 ## Contents
 
+- [Why PrefixNest?](#why-prefixnest)
 - [Requirements](#requirements)
 - [Building and installing](#building-and-installing)
 - [Quick start](#quick-start)

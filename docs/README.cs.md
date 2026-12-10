@@ -19,8 +19,36 @@ systému.
 > Windows mohou přistupovat k souborům mimo prefix, včetně cest
 > zpřístupněných jeho symbolickými odkazy.
 
+## Proč PrefixNest?
+
+Každé prostředí Wine nebo Proton funguje jako izolovaná kombinace registry,
+DLL, komponent, herních nastavení a souborů aplikací. Bez správného oddělení
+se jedna hra, test nebo experiment může ovlivnit další. Rekonstrukce čistého
+prostředí pak obvykle znamená ruční kopírování, opakování instalace a
+náročné dohledávání změn.
+
+PrefixNest tento problém řeší tak, že jeden ověřený základní prefix slouží
+jako výchozí bod pro více samostatných prefixů:
+
+- **Úplné oddělení experimentů.** Změny v registru, komponentách a nastavení
+  jedné hry se nepřenášejí do ostatních prefixů.
+- **Rychlejší a úspornější vytváření kopií.** Reflinky sdílejí nezměněná
+  data; prefixy nepotřebují samostatnou kopii každého souboru.
+- **Čisté a opakovatelné základy.** Nový prefix začíná známým stavem a lze
+  ho poškozený snadno vytvořit znovu.
+- **Jednoduchá správa.** Wine i Proton, různé základy a více prefixů můžete
+  organizovat pomocí jednoho příkazového rozhraní.
+- **Odlehčené běžné používání.** PrefixNest nepotřebuje službu na pozadí ani
+  připínání nebo připojování dalšího souborového systému.
+
+Čisté prefixy pomáhají hlavně při hraní více her, testování konfigurací a
+spouštění neověřených modulů nebo nástrojů — ale přitom dávají prefixy
+spravovatelně na jednom místě. Wine nebo Proton však zůstávají stejným
+prostředím, nikoli bezpečnostním sandboxem.
+
 ## Obsah
 
+- [Proč PrefixNest?](#proč-prefixnest)
 - [Požadavky](#požadavky)
 - [Sestavení a instalace](#sestavení-a-instalace)
 - [Rychlý start](#rychlý-start)
