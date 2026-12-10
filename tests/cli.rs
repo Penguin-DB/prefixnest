@@ -41,6 +41,7 @@ fn generate_shell_completions_and_man_page_without_data_directory() {
     let completions = String::from_utf8(completions.stdout).unwrap();
     assert!(completions.contains("prefixnest"));
     assert!(completions.contains("generate"));
+    assert!(completions.contains("quickstart"));
 
     let man = run(temp.path(), &["generate", "man"]);
     assert!(

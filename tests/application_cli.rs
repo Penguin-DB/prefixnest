@@ -122,7 +122,11 @@ exec "$WINETRICKS" "$@"
     }
 
     fn create_prefix(&self) -> bool {
-        let output = self.run(&["prefix", "create", "game", "--base", "base"]);
+        self.create_prefix_named("game")
+    }
+
+    fn create_prefix_named(&self, name: &str) -> bool {
+        let output = self.run(&["prefix", "create", name, "--base", "base"]);
         if output.status.success() {
             return true;
         }
@@ -148,6 +152,59 @@ exec "$WINETRICKS" "$@"
 fn script(path: &Path, content: &str) {
     fs::write(path, content).unwrap();
     fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+#[test]
+fn quickstart_installs_and_registers_an_application() {
+    let fixture = Fixture::new("wine");
+    if !fixture.create_prefix_named("probe") {
+        return;
+    }
+    let installer = fixture.root().join("installer.exe");
+    script(&installer, "#!/bin/sh\nexit 0\n");
+
+    let value = fixture.ok(&[
+        "quickstart",
+        "game",
+        "--source",
+        "runner",
+        "--installer",
+        installer.to_str().unwrap(),
+        "--exe",
+        "Game Dir/game.exe",
+        "--run",
+    ]);
+
+    assert_eq!(value["prefix"], "game");
+    assert_eq!(value["base"], "game-base");
+    assert_eq!(value["kind"], "wine");
+    assert_eq!(value["run"], true);
+    assert_eq!(value["app"]["name"], "game");
+    assert_eq!(value["app"]["prefix"], "game");
+    assert!(value["candidates"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|candidate| candidate == "Game Dir/game.exe"));
+}
+
+#[test]
+fn quickstart_prefix_only_uses_an_existing_base() {
+    let fixture = Fixture::new("wine");
+    if !fixture.create_prefix_named("probe") {
+        return;
+    }
+    let value = fixture.ok(&[
+        "quickstart",
+        "standalone",
+        "--base",
+        "base",
+        "--prefix-only",
+    ]);
+
+    assert_eq!(value["prefix"], "standalone");
+    assert_eq!(value["base"], "base");
+    assert_eq!(value["kind"], "wine");
 }
 
 fn managed_prefix(f: &Fixture, name: &str, external: Option<&Path>) -> PathBuf {

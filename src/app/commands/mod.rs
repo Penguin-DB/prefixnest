@@ -3,6 +3,7 @@ mod catalog;
 mod desktop;
 mod doctor;
 mod prefix;
+mod quickstart;
 mod source;
 
 use crate::app::{AppContext, Result};
@@ -18,6 +19,26 @@ pub(super) fn dispatch(context: &mut AppContext, command: Commands) -> Result<Va
         Commands::App { command } => {
             crate::operations::app_command(&context.root, command, &mut context.lock)
         }
+        Commands::Quickstart {
+            name,
+            source,
+            base,
+            installer,
+            exe,
+            run,
+            prefix_only,
+        } => quickstart::run(
+            context,
+            &name,
+            quickstart::QuickstartArgs {
+                source: source.as_deref(),
+                base: base.as_deref(),
+                installer: installer.as_deref(),
+                exe: exe.as_deref(),
+                run,
+                prefix_only,
+            },
+        ),
         Commands::Doctor => doctor::run(context),
         Commands::Desktop { command } => desktop::run(context, command),
         Commands::Generate { .. }

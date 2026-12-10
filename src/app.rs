@@ -195,7 +195,7 @@ pub(crate) fn validate_prefix(data: &Path, kind: &str) -> Result<PathBuf> {
     Ok(prefix)
 }
 
-fn create_base(
+pub(crate) fn create_base(
     root: &Path,
     config: &source::Config,
     base_name: &str,
@@ -421,7 +421,7 @@ pub(crate) fn check_prefix_stopped(prefix: &Prefix) -> Result<()> {
     }
 }
 
-fn create_prefix(
+pub(crate) fn create_prefix(
     root: &Path,
     prefix_name: &str,
     base_name: &str,

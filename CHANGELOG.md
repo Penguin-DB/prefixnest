@@ -4,9 +4,18 @@ Notable changes to PrefixNest are documented here.
 
 ## Unreleased
 
+## [0.4.0] - 2026-12-10
+
+### Added
+
+- `prefixnest quickstart` creates or reuses a base and prefix and can install,
+  register, and launch an application in one command.
+- World of Warcraft examples for standalone Wine and GE-Proton setups.
+
 ### Changed
 
-- Reference GitHub Actions by version instead of commit SHA.
+- Split the README into installation, getting-started, configuration and usage
+  guides in English and Czech.
 
 ## [0.3.0] - 2026-12-08
 

@@ -40,6 +40,28 @@ pub(crate) enum Commands {
         #[command(subcommand)]
         command: operations::AppCommand,
     },
+    /// Create a base and prefix, optionally install and register an application.
+    Quickstart {
+        name: String,
+        /// Create or reuse the `<name>-base` base from this source.
+        #[arg(long, conflicts_with = "base")]
+        source: Option<String>,
+        /// Use an existing reusable base.
+        #[arg(long, conflicts_with = "source")]
+        base: Option<String>,
+        /// Windows installer or setup executable to run inside the prefix.
+        #[arg(long)]
+        installer: Option<PathBuf>,
+        /// Executable to register, relative to the prefix's drive_c.
+        #[arg(long)]
+        exe: Option<PathBuf>,
+        /// Launch the registered executable after setup.
+        #[arg(long, requires = "exe")]
+        run: bool,
+        /// Create only the prefix and do not install or register an application.
+        #[arg(long, conflicts_with_all = ["installer", "exe", "run"])]
+        prefix_only: bool,
+    },
     /// Check host prerequisites and configured runner sources.
     Doctor,
     /// Show the installed version, optionally checking GitHub for updates.
